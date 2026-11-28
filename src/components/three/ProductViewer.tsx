@@ -1,0 +1,195 @@
+'use client';
+// Interactive 3D lamp viewer (React Three Fiber).
+// Colour and finish changes act on the lamp's real material: on load, each recolourable
+// material is replaced by a *copy* (MeshPhysicalMaterial) whose colour, roughness, metalness and
+// clearcoat follow the customer's selection. The model file itself is never modified.
+import { Canvas, useThree } from '@react-three/fiber';
+import { Bounds, ContactShadows, Environment, Lightformer, OrbitControls, useBounds, useGLTF } from '@react-three/drei';
+import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import * as THREE from 'three';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import type { ModelSettings } from '@/lib/types';
+
+export type FinishParams = { roughness: number; metalness: number; clearcoat: number };
+type Props = {
+  url: string; colour: string; finish: FinishParams; recolourMaterials?: string[];
+  settings?: ModelSettings; fallbackImage?: string | null; label: string; onReady?: () => void;
+};
+
+function applyFinish(m: THREE.MeshPhysicalMaterial, colour: string, f: FinishParams) {
+  m.color.set(colour);
+  m.roughness = f.roughness;
+  m.metalness = f.metalness;
+  m.clearcoat = f.clearcoat;
+  m.clearcoatRoughness = 0.15;
+  m.envMapIntensity = 1.1;
+}
+
+function LampModel({ url, colour, finish, recolourMaterials, settings }: Pick<Props, 'url' | 'colour' | 'finish' | 'recolourMaterials' | 'settings'>) {
+  const gltf = useGLTF(url);
+  // Primitive keys so the clone is rebuilt only when these values really change.
+  const recolourKey = (recolourMaterials || []).join('|');
+  const rotationKey = (settings?.rotation || []).join(',');
+  const scaleValue = settings?.scale;
+  const { scene, materials } = useMemo(() => {
+    const scene = gltf.scene.clone(true);
+    const names = recolourKey ? recolourKey.split('|') : null;
+    const materials: THREE.MeshPhysicalMaterial[] = [];
+    const cache = new Map<THREE.Material, THREE.MeshPhysicalMaterial>();
+    scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true; mesh.receiveShadow = false; // self-shadowing on thin printed shells causes banding
+      const swap = (src: THREE.Material) => {
+        // No list configured → every material is recolourable (converted STL models have exactly one).
+        const recolour = names ? names.includes(src.name) : true;
+        if (!recolour) return src;
+        if (!cache.has(src)) {
+          const s = src as THREE.MeshStandardMaterial;
+          const m = new THREE.MeshPhysicalMaterial({ name: src.name, side: THREE.DoubleSide, map: s.map ?? null, normalMap: s.normalMap ?? null, aoMap: s.aoMap ?? null });
+          cache.set(src, m); materials.push(m);
+        }
+        return cache.get(src)!;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
+    });
+    if (rotationKey) scene.rotation.set(...(rotationKey.split(',').map((d) => (Number(d) * Math.PI) / 180) as [number, number, number]));
+    if (scaleValue && scaleValue > 0) scene.scale.multiplyScalar(scaleValue);
+    return { scene, materials };
+  }, [gltf, recolourKey, rotationKey, scaleValue]);
+
+  useEffect(() => {
+    // Three.js materials are mutable GPU objects: updating them in place is the intended API.
+    for (const m of materials) applyFinish(m, colour, finish);
+  }, [materials, colour, finish.roughness, finish.metalness, finish.clearcoat]);
+
+  useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);
+  return <primitive object={scene} />;
+}
+
+function Studio({ preset }: { preset: ModelSettings['environment'] }) {
+  const warm = preset === 'warm' || preset === 'night';
+  return (
+    <Environment resolution={256} frames={1}>
+      <Lightformer form="rect" intensity={preset === 'night' ? 1.2 : 2.2} color={warm ? '#ffe7c4' : '#ffffff'} position={[0, 5, -2]} scale={[10, 3, 1]} />
+      <Lightformer form="rect" intensity={1.4} color="#ffffff" position={[-5, 1, 2]} rotation-y={Math.PI / 2} scale={[6, 4, 1]} />
+      <Lightformer form="rect" intensity={warm ? 1.6 : 1} color={warm ? '#e6b878' : '#f4f0e8'} position={[5, 1, 1]} rotation-y={-Math.PI / 2} scale={[6, 4, 1]} />
+      <Lightformer form="ring" intensity={1.2} color="#ffffff" position={[0, 2, 5]} scale={3} />
+    </Environment>
+  );
+}
+
+// Exposes camera controls to the toolbar (reset, keyboard rotate/zoom).
+function ControlsBridge({ apiRef }: { apiRef: React.MutableRefObject<{ reset: () => void; rotate: (a: number, p: number) => void; zoom: (f: number) => void } | null> }) {
+  const bounds = useBounds();
+  const { camera, controls } = useThree();
+  useEffect(() => {
+    apiRef.current = {
+      reset: () => bounds.refresh().clip().fit(),
+      rotate: (azimuth, polar) => {
+        const c = controls as unknown as OrbitControlsImpl | null; if (!c) return;
+        const offset = camera.position.clone().sub(c.target);
+        const s = new THREE.Spherical().setFromVector3(offset);
+        s.theta += azimuth; s.phi = THREE.MathUtils.clamp(s.phi + polar, c.minPolarAngle + 0.01, c.maxPolarAngle - 0.01);
+        camera.position.copy(c.target).add(new THREE.Vector3().setFromSpherical(s));
+        c.update();
+      },
+      zoom: (factor) => {
+        const c = controls as unknown as OrbitControlsImpl | null; if (!c) return;
+        const offset = camera.position.clone().sub(c.target).multiplyScalar(factor);
+        const d = THREE.MathUtils.clamp(offset.length(), c.minDistance, c.maxDistance);
+        camera.position.copy(c.target).add(offset.setLength(d)); c.update();
+      },
+    };
+  }, [apiRef, bounds, camera, controls]);
+  return null;
+}
+
+class ViewerBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
+function hasWebGL() {
+  try { const c = document.createElement('canvas'); return Boolean(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
+}
+
+export default function ProductViewer({ url, colour, finish, recolourMaterials, settings = {}, fallbackImage, label, onReady }: Props) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const api = useRef<{ reset: () => void; rotate: (a: number, p: number) => void; zoom: (f: number) => void } | null>(null);
+  // This component only renders in the browser (loaded with ssr: false), so these can be read once.
+  const [webgl] = useState(() => hasWebGL());
+  const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [spin, setSpin] = useState(() => Boolean(settings.autoRotate) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const onFs = () => setFull(document.fullscreenElement === wrap.current);
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  const fallback = (
+    <div className="absolute inset-0 grid place-items-center bg-linen text-center">
+      {fallbackImage ? <img src={fallbackImage} alt={label} className="h-full w-full object-cover" /> : null}
+      <p className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-ivory/90 px-3 py-2 text-xs">3D view isn’t available on this device — showing a photograph.</p>
+    </div>
+  );
+  if (webgl === false) return <div className="relative h-full w-full">{fallback}</div>;
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const a = api.current; if (!a) return;
+    const step = 0.18;
+    if (e.key === 'ArrowLeft') a.rotate(step, 0); else if (e.key === 'ArrowRight') a.rotate(-step, 0);
+    else if (e.key === 'ArrowUp') a.rotate(0, -step); else if (e.key === 'ArrowDown') a.rotate(0, step);
+    else if (e.key === '+' || e.key === '=') a.zoom(0.85); else if (e.key === '-') a.zoom(1.18);
+    else if (e.key === '0' || e.key.toLowerCase() === 'r') a.reset(); else return;
+    e.preventDefault();
+  };
+  const toggleFull = async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await wrap.current?.requestFullscreen?.().catch(() => undefined);
+  };
+  const bg = settings.background && /^#[0-9a-f]{6}$/i.test(settings.background) ? settings.background : '#20211F';
+
+  return (
+    <div ref={wrap} className="on-dark relative h-full w-full touch-none select-none" style={{ background: `radial-gradient(circle at 50% 40%, color-mix(in srgb, ${bg} 82%, #fff) 0%, ${bg} 70%)` }}
+      tabIndex={0} role="application" aria-roledescription="3D viewer" onKeyDown={onKey} data-cursor="ROTATE"
+      aria-label={`${label}, 3D view. Drag or use arrow keys to rotate, plus and minus to zoom, R to reset.`}>
+      <ViewerBoundary fallback={fallback}>
+        <Canvas shadows dpr={[1, 2]} camera={{ position: settings.camera || [0.6, 0.35, 0.9], fov: 35, near: 0.01, far: 100 }}
+          gl={{ antialias: true, preserveDrawingBuffer: false, toneMapping: THREE.ACESFilmicToneMapping, outputColorSpace: THREE.SRGBColorSpace }}
+          onCreated={() => onReady?.()}>
+          <Suspense fallback={null}>
+            <Studio preset={settings.environment} />
+            <ambientLight intensity={0.15} />
+            <directionalLight position={[2, 4, 3]} intensity={1.2} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03} />
+            <Bounds fit clip observe margin={1.45}>
+              <LampModel url={url} colour={colour} finish={finish} recolourMaterials={recolourMaterials} settings={settings} />
+              <ControlsBridge apiRef={api} />
+            </Bounds>
+            <ContactShadows position={[0, -0.001, 0]} opacity={0.45} scale={4} blur={2.6} far={2} frames={reduced ? 1 : Infinity} />
+          </Suspense>
+          <OrbitControls makeDefault enableDamping={!reduced} autoRotate={spin} autoRotateSpeed={1.2}
+            minDistance={settings.minDistance ?? 0.05} maxDistance={settings.maxDistance ?? 20}
+            minPolarAngle={((settings.minPolarAngle ?? 10) * Math.PI) / 180} maxPolarAngle={((settings.maxPolarAngle ?? 150) * Math.PI) / 180} />
+        </Canvas>
+      </ViewerBoundary>
+      <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1 bg-black/45 p-1 text-ivory backdrop-blur">
+        <ToolButton label="Rotate left" onClick={() => api.current?.rotate(0.35, 0)}>⟲</ToolButton>
+        <ToolButton label="Zoom in" onClick={() => api.current?.zoom(0.8)}>+</ToolButton>
+        <ToolButton label="Zoom out" onClick={() => api.current?.zoom(1.25)}>−</ToolButton>
+        <ToolButton label="Reset view" onClick={() => api.current?.reset()}>⌂</ToolButton>
+        {!reduced && <ToolButton label={spin ? 'Stop rotation' : 'Rotate automatically'} pressed={spin} onClick={() => setSpin((s) => !s)}>↻</ToolButton>}
+        <ToolButton label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? '⤡' : '⤢'}</ToolButton>
+      </div>
+    </div>
+  );
+}
+
+function ToolButton({ label, onClick, pressed, children }: { label: string; onClick: () => void; pressed?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} title={label} aria-pressed={pressed}
+      className={`grid h-10 w-10 place-items-center text-lg leading-none transition hover:bg-white/15 ${pressed ? 'bg-white/20' : ''}`}>{children}</button>
+  );
+}

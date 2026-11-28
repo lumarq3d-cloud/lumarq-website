@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+/* LUMARQ design tokens. Values come from Brand Settings (database) via inline CSS variables on <html>;
+   the fallbacks below are the defaults. */
+:root {
+  --lq-ivory: #F4F0E8;
+  --lq-linen: #EAE5DB;
+  --lq-ink: #20211F;
+  --lq-graphite: #65615A;
+  --lq-champagne: #C9AE83;
+  --lq-amber: #E6B878;
+  --lq-charcoal: #20211F;
+  --lq-stone: #B9B3A8;
+  --lq-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@theme inline {
+  --color-ivory: var(--lq-ivory);
+  --color-linen: var(--lq-linen);
+  --color-ink: var(--lq-ink);
+  --color-graphite: var(--lq-graphite);
+  --color-champagne: var(--lq-champagne);
+  --color-amber: var(--lq-amber);
+  --color-charcoal: var(--lq-charcoal);
+  --color-stone: var(--lq-stone);
+  --font-display: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-sans: var(--font-manrope), "Manrope", system-ui, sans-serif;
+  --ease-lq: var(--lq-ease);
+  --radius-lq: 2px;
+}
+
+html { background: var(--lq-ivory); color: var(--lq-ink); -webkit-text-size-adjust: 100%; }
+body { font-family: var(--font-sans); font-size: 16px; line-height: 1.6; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
+::selection { background: var(--lq-champagne); color: var(--lq-ink); }
+
+:focus-visible { outline: 2px solid var(--lq-champagne); outline-offset: 3px; }
+.on-dark :focus-visible { outline-color: var(--lq-amber); }
+
+.font-display { font-family: var(--font-display); font-weight: 400; letter-spacing: -0.01em; }
+.eyebrow { font-size: 0.72rem; letter-spacing: 0.22em; text-transform: uppercase; font-weight: 600; }
+.tabular { font-variant-numeric: tabular-nums; }
+.hairline { border-color: color-mix(in srgb, var(--lq-stone) 70%, transparent); }
+
+/* Buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 48px; padding: 0 1.6rem;
+  font-size: .78rem; letter-spacing: .18em; text-transform: uppercase; font-weight: 600; border-radius: 2px;
+  transition: background-color .3s var(--lq-ease), color .3s var(--lq-ease), border-color .3s var(--lq-ease), transform .3s var(--lq-ease); }
+.btn-primary { background: var(--lq-ink); color: var(--lq-ivory); }
+.btn-primary:hover { background: color-mix(in srgb, var(--lq-ink) 85%, var(--lq-champagne)); }
+.btn-accent { background: var(--lq-champagne); color: var(--lq-ink); }
+.btn-accent:hover { background: var(--lq-amber); }
+.btn-ghost { border: 1px solid currentColor; }
+.btn-ghost:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.link-underline { background-image: linear-gradient(currentColor, currentColor); background-size: 0% 1px; background-position: 0 100%;
+  background-repeat: no-repeat; transition: background-size .4s var(--lq-ease); }
+.link-underline:hover, .link-underline:focus-visible { background-size: 100% 1px; }
+
+/* Long-form text from the CMS */
+.prose-lq { max-width: 68ch; }
+.prose-lq h2 { font-family: var(--font-display); font-size: 1.9rem; line-height: 1.2; margin: 2.4rem 0 .8rem; }
+.prose-lq h3 { font-weight: 600; font-size: 1.1rem; margin: 1.8rem 0 .5rem; }
+.prose-lq p, .prose-lq ul, .prose-lq ol { margin: 0 0 1.1rem; }
+.prose-lq ul { list-style: disc; padding-left: 1.2rem; } .prose-lq ol { list-style: decimal; padding-left: 1.2rem; }
+.prose-lq a { text-decoration: underline; text-underline-offset: 3px; }
+.prose-lq img { margin: 2rem 0; width: 100%; height: auto; }
+.prose-lq blockquote { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.35; border-left: 1px solid var(--lq-champagne); padding-left: 1.2rem; margin: 2rem 0; }
+.prose-lq strong { font-weight: 650; }
+
+/* Reveal on scroll (disabled for reduced motion) */
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity .9s var(--lq-ease), transform .9s var(--lq-ease); }
+.reveal.is-visible { opacity: 1; transform: none; }
+
+/* Custom cursor is only enabled on fine pointers by JS; it never hides the native cursor over controls. */
+.lq-cursor { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 60; transform: translate3d(-100px,-100px,0); }
+.lq-cursor__dot { width: 10px; height: 10px; border-radius: 999px; background: var(--lq-ink); transform: translate(-50%,-50%);
+  transition: width .35s var(--lq-ease), height .35s var(--lq-ease), background-color .35s var(--lq-ease); mix-blend-mode: normal; }
+.lq-cursor[data-label] .lq-cursor__dot { width: 92px; height: 92px; background: color-mix(in srgb, var(--lq-ink) 88%, transparent); }
+.lq-cursor__label { position: absolute; left: 0; top: 0; transform: translate(-50%,-50%); color: var(--lq-ivory); font-size: .62rem;
+  letter-spacing: .2em; font-weight: 600; opacity: 0; transition: opacity .25s; white-space: nowrap; }
+.lq-cursor[data-label] .lq-cursor__label { opacity: 1; }
+.lq-cursor[data-dark] .lq-cursor__dot { background: var(--lq-ivory); }
+.lq-cursor[data-dark][data-label] .lq-cursor__dot { background: color-mix(in srgb, var(--lq-ivory) 92%, transparent); }
+.lq-cursor[data-dark] .lq-cursor__label { color: var(--lq-ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  .reveal { opacity: 1; transform: none; }
+}
+
+/* View transitions between pages (progressive enhancement) */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .35s; animation-timing-function: var(--lq-ease); }

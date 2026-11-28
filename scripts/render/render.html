@@ -1,0 +1,72 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+// Offline renderer for DEMONSTRATION product images (used only by scripts/seed-demo.mts).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const loader = new GLTFLoader();
+const cache = new Map();
+
+function glowTexture(color) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  const grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grd.addColorStop(0, color); grd.addColorStop(0.25, color + 'aa'); grd.addColorStop(1, color + '00');
+  g.fillStyle = grd; g.fillRect(0, 0, 256, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+window.render = async (o) => {
+  renderer.setSize(o.width, o.height, false);
+  renderer.toneMappingExposure = o.exposure ?? 1;
+  const scene = new THREE.Scene();
+  const dark = o.bg === 'dark';
+  scene.background = new THREE.Color(o.bgColor || (dark ? '#1b1c1a' : '#EAE5DB'));
+  scene.environment = envTex; scene.environmentIntensity = dark ? 0.25 : 0.55;
+  scene.add(new THREE.HemisphereLight(dark ? 0x3a352c : 0xfff7ea, dark ? 0x0d0d0c : 0xb9b3a8, dark ? 0.3 : 0.5));
+  const key = new THREE.DirectionalLight(0xfff3e2, dark ? 0.5 : 1.15);
+  key.position.set(1.5, 3, 2.5); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 6;
+  const sc = key.shadow.camera; sc.left = sc.bottom = -3; sc.right = sc.top = 3; sc.near = 0.1; sc.far = 12; scene.add(key);
+
+  for (const lamp of o.lamps) {
+    if (!cache.has(lamp.url)) cache.set(lamp.url, await loader.loadAsync(lamp.url));
+    const model = cache.get(lamp.url).scene.clone(true);
+    const mat = new THREE.MeshPhysicalMaterial({ color: lamp.colour, roughness: lamp.roughness ?? 0.8, metalness: lamp.metalness ?? 0, clearcoat: lamp.clearcoat ?? 0, side: THREE.DoubleSide });
+    model.traverse((m) => { if (m.isMesh) { m.material = mat; m.castShadow = true; m.receiveShadow = true; } });
+    model.position.set(...(lamp.position || [0, 0, 0])); model.scale.multiplyScalar(lamp.scale || 1);
+    scene.add(model);
+    if (lamp.lit) {
+      const p = new THREE.Vector3(...lamp.lightAt).multiplyScalar(lamp.scale || 1).add(model.position);
+      const pl = new THREE.PointLight(0xffc27a, lamp.lightPower ?? 1.6, 0, 1.6); pl.position.copy(p); pl.castShadow = true; pl.shadow.mapSize.set(1024, 1024); pl.shadow.bias = -0.002; scene.add(pl);
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.018 * (lamp.scale || 1), 24, 12), new THREE.MeshBasicMaterial({ color: 0xfff1d6 })); bulb.position.copy(p); scene.add(bulb);
+      if (lamp.glow) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture('#ffcf8f'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: lamp.glow })); s.scale.setScalar(0.9 * (lamp.scale || 1)); s.position.copy(p); scene.add(s); }
+    }
+  }
+  const shadowMat = new THREE.ShadowMaterial({ opacity: dark ? 0.5 : 0.22 });
+  const surf = (color) => color ? new THREE.MeshStandardMaterial({ color, roughness: 0.95 }) : shadowMat;
+  if (o.floor !== undefined) { const f = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), surf(o.floorColor)); f.rotation.x = -Math.PI / 2; f.position.y = o.floor; f.receiveShadow = true; scene.add(f); }
+  if (o.wall !== undefined) { const w = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), surf(o.wallColor)); w.position.z = o.wall; w.receiveShadow = true; scene.add(w); }
+  if (o.ceiling !== undefined) { const c = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), surf(o.ceilingColor)); c.rotation.x = Math.PI / 2; c.position.y = o.ceiling; c.receiveShadow = true; scene.add(c); }
+  for (const b of o.boxes || []) { const m = new THREE.Mesh(new THREE.BoxGeometry(...b.size), new THREE.MeshStandardMaterial({ color: b.color, roughness: b.roughness ?? 0.7 })); m.position.set(...b.position); m.castShadow = m.receiveShadow = true; scene.add(m); }
+
+  const cam = new THREE.PerspectiveCamera(o.fov || 30, o.width / o.height, 0.01, 100);
+  const t = new THREE.Vector3(...o.target);
+  const az = THREE.MathUtils.degToRad(o.azimuth || 0), el = THREE.MathUtils.degToRad(o.elevation || 0);
+  const dist = o.radius / Math.sin(THREE.MathUtils.degToRad((o.fov || 30) / 2)) * (o.margin || 1.05);
+  cam.position.set(t.x + dist * Math.cos(el) * Math.sin(az), t.y + dist * Math.sin(el), t.z + dist * Math.cos(el) * Math.cos(az));
+  cam.lookAt(t);
+  renderer.render(scene, cam);
+  return renderer.domElement.toDataURL('image/png');
+};
+window.ready = true;
+</script></body></html>

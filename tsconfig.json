@@ -31,5 +31,4 @@
     "**/*.mts"
   ],
 "exclude": ["node_modules", "scripts"]
-
 }

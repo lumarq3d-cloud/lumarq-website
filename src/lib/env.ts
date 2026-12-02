@@ -19,8 +19,9 @@ export function serverEnv() {
 }
 
 export function driveEnv() {
-  const clientId = process.env.GOOGLE_CLIENT_ID;
-  const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const encryptionKey = process.env.TOKEN_ENCRYPTION_KEY;
+  // Trimmed: values pasted into a hosting dashboard often carry stray spaces or newlines.
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const encryptionKey = process.env.TOKEN_ENCRYPTION_KEY?.trim();
   return { clientId, clientSecret, encryptionKey, configured: Boolean(clientId && clientSecret && encryptionKey) };
 }

@@ -33,7 +33,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           <ul className="divide-y divide-stone/40 text-sm">{recent.data?.map((p) => <li key={p.id} className="flex justify-between py-2"><Link href={`/admin/products/${p.id}`} className="underline-offset-2 hover:underline">{p.name}</Link><span className="text-xs text-graphite">{p.status}</span></li>)}</ul>
         </section>
         <section className="border border-stone/60 bg-white p-5"><h2 className="mb-3 text-sm font-semibold uppercase tracking-[0.14em]">Recent activity</h2>
-          <ul className="divide-y divide-stone/40 text-sm">{activity.data?.map((a) => <li key={a.id} className="py-2"><span className="capitalize">{a.action}</span> {a.entity_type} <span className="text-xs text-graphite">· {new Date(a.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</span></li>)}</ul>
+          <ul className="divide-y divide-stone/40 text-sm">{activity.data?.map((a) => <li key={a.id} className="py-2"><span className="capitalize">{a.action}</span> {a.entity_type} <span className="text-xs text-graphite">· {new Date(a.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</span></li>)}</ul>
           <Link href="/admin/activity" className="mt-3 inline-block text-xs underline">All activity →</Link>
         </section>
       </div>

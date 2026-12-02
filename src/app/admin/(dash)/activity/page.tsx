@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
           <thead className="bg-linen/60 text-left text-xs uppercase tracking-[0.1em] text-graphite"><tr><th className="px-3 py-2">When</th><th className="px-3 py-2">Who</th><th className="px-3 py-2">What</th><th className="px-3 py-2">Details</th></tr></thead>
           <tbody>{data?.map((a) => (
             <tr key={a.id} className="border-t border-stone/40 align-top">
-              <td className="whitespace-nowrap px-3 py-2 tabular">{new Date(a.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</td>
+              <td className="whitespace-nowrap px-3 py-2 tabular">{new Date(a.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</td>
               <td className="px-3 py-2">{a.actor_email}</td>
               <td className="px-3 py-2"><span className="capitalize">{a.action}</span> {a.entity_type}</td>
               <td className="max-w-md px-3 py-2 text-xs text-graphite">{Object.keys(a.details || {}).length ? Object.entries(a.details).map(([k, v]) => `${k}: ${String(v)}`).join(' · ') : ''}</td>

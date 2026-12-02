@@ -60,7 +60,7 @@ export function RecordManager({ resourceKey, rows, options, defaults = {}, rowAc
     if (c.kind === 'bool') return v ? <span aria-label="Yes">●</span> : <span className="text-stone" aria-label="No">○</span>;
     if (c.kind === 'swatch') return <span className="block h-6 w-6 rounded-full ring-1 ring-stone" style={{ background: String(v) }} />;
     if (c.kind === 'image') return <span className="block h-10 w-10 overflow-hidden bg-linen">{v ? <img src={String(v)} alt="" className="h-full w-full object-cover" /> : null}</span>;
-    if (c.kind === 'date') return v ? new Date(String(v)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+    if (c.kind === 'date') return v ? new Date(String(v)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '—';
     if (c.kind === 'status') return <span className={`px-2 py-0.5 text-xs ${v === 'published' || v === 'closed' ? 'bg-linen' : v === 'new' ? 'bg-champagne' : 'bg-stone/40'}`}>{String(v).replace('_', ' ')}</span>;
     return <span className="line-clamp-2">{v == null || v === '' ? '—' : String(v)}</span>;
   };

@@ -31,7 +31,7 @@ export function SiteHeader({ brand, logoUrl, nav, overlayOnHome }: { brand: stri
   const isActive = (href: string) => href !== '/' && pathname.startsWith(href);
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-50 transition-colors duration-500 ${overlay ? 'text-ivory on-dark' : 'bg-ivory/92 text-ink backdrop-blur-md'} ${scrolled && !overlay ? 'border-b hairline' : ''}`}
+      className={`fixed inset-x-0 top-0 z-50 transition-colors duration-500 ${overlay ? 'text-ivory on-dark' : open ? 'bg-ivory text-ink' : 'bg-ivory/92 text-ink backdrop-blur-md'} ${scrolled && !overlay ? 'border-b hairline' : ''}`}
     >
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:bg-ink focus:px-4 focus:py-2 focus:text-ivory">Skip to content</a>
       <div className="mx-auto flex h-[72px] max-w-[1440px] items-center justify-between px-5 md:px-10">

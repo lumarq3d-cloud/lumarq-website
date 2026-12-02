@@ -16,7 +16,7 @@ export function formatPrice(value: number | null, currency = 'INR') {
 
 export function formatDate(iso: string | null) {
   if (!iso) return '';
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
 }
 
 export function slugify(s: string) {

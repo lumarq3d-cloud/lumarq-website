@@ -25,7 +25,9 @@ export async function GET(req: Request) {
     await serviceClient().from('integration_tokens').upsert({ provider: 'google_drive', account_email: t.email, encrypted_refresh_token: encryptSecret(t.refresh_token), scope: t.scope || DRIVE_SCOPE, connected_at: new Date().toISOString() });
     await logActivity(admin, 'connected Google Drive', 'backups', null, { account: t.email });
     return back('connected=1');
-  } catch {
-    return back('error=exchange');
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error('[drive] connect failed:', msg);
+    return back(msg.includes('TOKEN_ENCRYPTION_KEY') ? 'error=key' : 'error=exchange');
   }
 }

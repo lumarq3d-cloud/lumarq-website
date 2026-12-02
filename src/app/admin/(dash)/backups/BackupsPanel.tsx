@@ -30,7 +30,7 @@ export function BackupsPanel({ configured, connection, history, error, connected
         <Card title="Connection">
           {connection ? (
             <>
-              <p className="text-sm">Connected to <strong>{connection.account_email || 'Google Drive'}</strong> since {new Date(connection.connected_at).toLocaleDateString('en-GB')}.</p>
+              <p className="text-sm">Connected to <strong>{connection.account_email || 'Google Drive'}</strong> since {new Date(connection.connected_at).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata' })}.</p>
               <p className="mt-1 text-xs text-graphite">LUMARQ can only see the files it creates (Drive “file” permission). Your password is never shared with this website.</p>
               <div className="mt-5 flex flex-wrap gap-2">
                 <button type="button" className={btnDark} onClick={backup} disabled={!!progress}>{progress || 'Back up now'}</button>
@@ -69,7 +69,7 @@ export function BackupsPanel({ configured, connection, history, error, connected
         {!history.length ? <p className="text-sm text-graphite">No backups yet.</p> : (
           <table className="w-full text-sm"><thead className="text-left text-xs uppercase tracking-[0.1em] text-graphite"><tr><th className="py-2">Started</th><th>Type</th><th>Status</th><th>Files</th><th>Copied</th></tr></thead>
             <tbody>{history.map((h) => (
-              <tr key={h.id} className="border-t border-stone/40"><td className="py-2">{new Date(h.started_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</td><td>{h.trigger_kind}</td>
+              <tr key={h.id} className="border-t border-stone/40"><td className="py-2">{new Date(h.started_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</td><td>{h.trigger_kind}</td>
                 <td className={h.status === 'failed' ? 'text-[#7a2a2a]' : ''}>{h.status}{h.error ? `: ${h.error}` : ''}</td><td className="tabular">{h.files_done}/{h.files_total}</td><td className="tabular">{(Number(h.bytes_done) / 1048576).toFixed(1)} MB</td></tr>
             ))}</tbody></table>
         )}

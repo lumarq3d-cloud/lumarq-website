@@ -1,9 +1,11 @@
+import type { Metadata } from 'next';
 import { HomeSection } from '@/components/site/HomeSections';
 import { getArticles, getCatalogue, getCategories, getHomepageSections, getInspirations, getSettings, getWhatsAppContacts } from '@/lib/data/public';
 import { pickContact } from '@/lib/whatsapp';
 import { publicEnv } from '@/lib/env';
 
 export const revalidate = 60;
+export const metadata: Metadata = { alternates: { canonical: '/' } };
 
 export default async function HomePage() {
   const [sections, catalogue, categories, articles, inspirations, contacts, settings] = await Promise.all([

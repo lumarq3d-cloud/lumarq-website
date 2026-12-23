@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 
-export function EnquiryForm({ productId, productName }: { productId?: string; productName?: string }) {
+export function EnquiryForm({ productId, productName, defaultMessage }: { productId?: string; productName?: string; defaultMessage?: string }) {
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [error, setError] = useState('');
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -24,7 +24,7 @@ export function EnquiryForm({ productId, productName }: { productId?: string; pr
         <div><label htmlFor="enq-email" className="text-sm font-semibold">Email <span className="font-normal text-graphite">(optional)</span></label><input id="enq-email" name="email" type="email" maxLength={200} autoComplete="email" className={field} /></div>
       </div>
       <div><label htmlFor="enq-city" className="text-sm font-semibold">City <span className="font-normal text-graphite">(optional)</span></label><input id="enq-city" name="city" maxLength={80} className={field} /></div>
-      <div><label htmlFor="enq-msg" className="text-sm font-semibold">Message</label><textarea id="enq-msg" name="message" required maxLength={4000} rows={5} defaultValue={productName ? `I am interested in ${productName}.` : ''} className="mt-2 w-full border hairline bg-transparent p-3 focus:border-ink" /></div>
+      <div><label htmlFor="enq-msg" className="text-sm font-semibold">Message</label><textarea id="enq-msg" name="message" required maxLength={4000} rows={5} defaultValue={defaultMessage || (productName ? `I am interested in ${productName}.` : '')} className="mt-2 w-full border hairline bg-transparent p-3 focus:border-ink" /></div>
       <div className="hidden" aria-hidden><label>Leave empty<input name="website" tabIndex={-1} autoComplete="off" /></label></div>
       <p className="text-xs text-graphite">Please give a phone number or an email so we can reply.</p>
       {error && <p role="alert" className="text-sm text-[#8a2b2b]">{error}</p>}

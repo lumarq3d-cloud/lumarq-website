@@ -11,7 +11,9 @@ export function SiteHeader({ brand, logoUrl, nav, overlayOnHome }: { brand: stri
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
-  const overlay = overlayOnHome && pathname === '/' && !scrolled && !open;
+  // On Vercel the homepage is regenerated under the path /index, so the server can see either value.
+  const isHome = pathname === '/' || pathname === '/index';
+  const overlay = overlayOnHome && isHome && !scrolled && !open;
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 40);

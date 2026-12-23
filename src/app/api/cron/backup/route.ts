@@ -12,8 +12,9 @@ export async function GET(req: Request) {
   if (!secret || got.length !== secret.length || !timingSafeEqual(Buffer.from(got), Buffer.from(secret))) return NextResponse.json({ error: 'unauthorised' }, { status: 401 });
   const db = serviceClient();
   const { data: tok } = await db.from('integration_tokens').select('schedule').eq('provider', 'google_drive').maybeSingle();
-  const { data: running } = await db.from('backup_records').select('id').eq('status', 'running').limit(1).maybeSingle();
-  if (running) { const r = await runBackupStep(running.id, 50_000); return NextResponse.json({ continued: r?.id, status: r?.status }); }
+  const { data: running } = await db.from('backup_records').select('id,started_at').eq('status', 'running').order('started_at', { ascending: false }).limit(1).maybeSingle();
+  // Continue a recent backup. One older than two days is stuck: fall through, and startBackup marks it failed and starts afresh.
+  if (running && Date.now() - new Date(running.started_at).getTime() < 48 * 3600_000) { const r = await runBackupStep(running.id, 50_000); return NextResponse.json({ continued: r?.id, status: r?.status }); }
   if (!tok || tok.schedule === 'off') return NextResponse.json({ skipped: 'no schedule' });
   const { data: last } = await db.from('backup_records').select('started_at').eq('status', 'completed').order('started_at', { ascending: false }).limit(1).maybeSingle();
   const age = last ? Date.now() - new Date(last.started_at).getTime() : Infinity;

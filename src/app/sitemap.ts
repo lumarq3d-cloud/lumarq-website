@@ -10,6 +10,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: `${base}/`, changeFrequency: 'weekly', priority: 1 },
     { url: `${base}/collections`, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${base}/architects`, changeFrequency: 'monthly', priority: 0.8 },
     ...cats.map((c) => ({ url: `${base}/collections/${c.slug}`, priority: 0.8 })),
     ...products.filter((p) => !p.is_demo).map((p) => ({ url: `${base}/products/${p.slug}`, lastModified: p.published_at || undefined, priority: 0.8 })),
     ...(articles.length ? [{ url: `${base}/journal`, priority: 0.6 }] : []),

@@ -12,6 +12,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: SP 
   if (/^[0-9a-f-]{36}$/.test(category)) query = query.or(`category_id.eq.${category},subcategory_id.eq.${category}`);
   if (q) query = query.or(`name.ilike.%${q.replace(/[%,()]/g, '')}%,code.ilike.%${q.replace(/[%,()]/g, '')}%`);
   const [{ data: products }, { data: cats }] = await Promise.all([query, admin.supabase.from('categories').select('id,name,parent_id').order('sort_order')]);
+  // Each main category followed by its own subcategories (sort_order is shared, so the raw list mixes them).
+  const top = cats?.filter((c) => !c.parent_id) ?? [];
+  const catOptions = top.flatMap((t) => [t, ...(cats?.filter((c) => c.parent_id === t.id) ?? [])]);
   return (
     <div>
       <div className="mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
@@ -21,7 +24,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: SP 
       <form className="mb-4 flex flex-wrap gap-2" role="search">
         <input name="q" defaultValue={q} placeholder="Search name or code" aria-label="Search products" className="h-11 w-64 border border-stone bg-white px-3 text-sm" />
         <select name="status" defaultValue={status} aria-label="Status" className="h-11 border border-stone bg-white px-2 text-sm"><option value="">All statuses</option><option value="published">Published</option><option value="draft">Draft</option></select>
-        <select name="category" defaultValue={category} aria-label="Category" className="h-11 border border-stone bg-white px-2 text-sm"><option value="">All categories</option>{cats?.map((c) => <option key={c.id} value={c.id}>{c.parent_id ? '↳ ' : ''}{c.name}</option>)}</select>
+        <select name="category" defaultValue={category} aria-label="Category" className="h-11 border border-stone bg-white px-2 text-sm"><option value="">All categories</option>{catOptions.map((c) => <option key={c.id} value={c.id}>{c.parent_id ? '↳ ' : ''}{c.name}</option>)}</select>
         <button className="h-11 border border-ink bg-ink px-4 text-xs font-semibold uppercase tracking-[0.12em] text-ivory">Filter</button>
         {(q || status || category) && <Link href="/admin/products" className="flex h-11 items-center px-2 text-sm underline">Clear</Link>}
       </form>

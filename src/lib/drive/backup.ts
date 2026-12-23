@@ -1,4 +1,5 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { serviceClient } from '@/lib/supabase/service';
 import { decryptSecret } from '@/lib/security';
@@ -63,6 +64,19 @@ async function listBucket(db: SupabaseClient, bucket: string, prefix: string): P
 
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 
+type MapRow = { source_key: string; drive_file_id: string; fingerprint: string };
+// What is already in Drive, loaded once per step: one query per file used up most of the cron job's time limit.
+async function loadFileMap(db: SupabaseClient) {
+  const out = new Map<string, MapRow>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db.from('backup_file_map').select('source_key,drive_file_id,fingerprint').order('source_key').range(from, from + 999);
+    if (error) throw new Error(`backup_file_map: ${error.message}`);
+    for (const r of (data || []) as MapRow[]) out.set(r.source_key, r);
+    if (!data || data.length < 1000) break;
+  }
+  return out;
+}
+
 // Runs one slice of a backup (≈40 s). Called repeatedly by the dashboard or the cron job until finished,
 // so large media libraries never hit serverless time limits.
 export async function runBackupStep(backupId: string, budgetMs = 40_000) {
@@ -89,6 +103,7 @@ export async function runBackupStep(backupId: string, budgetMs = 40_000) {
       rec.phase = 'exports';
     }
     const F = cursor.folders!;
+    const fileMap = await loadFileMap(db);
 
     if (rec.phase === 'exports') {
       const ts = stamp();
@@ -104,9 +119,13 @@ export async function runBackupStep(backupId: string, budgetMs = 40_000) {
         const catSlug = (dbx.tables.categories as { id: string; slug: string }[]).find((c) => c.id === p.category_id)?.slug || '';
         const parent = F[`Products/${CATEGORY_FOLDER[catSlug]}`] || F.Products;
         const key = `spec:${p.id}`;
-        const { data: map } = await db.from('backup_file_map').select('*').eq('source_key', key).maybeSingle();
-        const fid = await drive.upload(`${p.slug}.json`, 'application/json', Buffer.from(JSON.stringify(p, null, 1)), parent, map?.drive_file_id && (await drive.exists(map.drive_file_id)) ? map.drive_file_id : null);
-        await db.from('backup_file_map').upsert({ source_key: key, drive_file_id: fid, fingerprint: p.updated_at });
+        const map = fileMap.get(key);
+        const body = Buffer.from(JSON.stringify(p, null, 1));
+        // Hash of the content, not updated_at: colours, sizes and specifications live in other tables.
+        const fingerprint = createHash('sha256').update(body).digest('hex');
+        if (map?.fingerprint === fingerprint) continue;
+        const fid = await drive.upload(`${p.slug}.json`, 'application/json', body, parent, map?.drive_file_id && (await drive.exists(map.drive_file_id)) ? map.drive_file_id : null);
+        await db.from('backup_file_map').upsert({ source_key: key, drive_file_id: fid, fingerprint });
       }
       // Build the list of storage files to copy.
       const { data: prods } = await db.from('products').select('id,slug');
@@ -134,8 +153,9 @@ export async function runBackupStep(backupId: string, budgetMs = 40_000) {
       while (i < files.length && Date.now() - started < budgetMs) {
         const f = files[i];
         const key = `${f.bucket}/${f.path}`;
-        const { data: map } = await db.from('backup_file_map').select('*').eq('source_key', key).maybeSingle();
-        if (!map || map.fingerprint !== f.fp) {
+        const map = fileMap.get(key);
+        const changed = !map || map.fingerprint !== f.fp;
+        if (changed) {
           const { data: blob, error } = await db.storage.from(f.bucket).download(f.path);
           if (error || !blob) throw new Error(`Could not read ${f.path}: ${error?.message}`);
           const buf = Buffer.from(await blob.arrayBuffer());
@@ -148,6 +168,8 @@ export async function runBackupStep(backupId: string, budgetMs = 40_000) {
           bytes += buf.length;
         }
         i++; done++;
+        // Save progress after each copy, so a step cut off by the time limit resumes here instead of starting over.
+        if (changed) { cursor.index = i; await update({ cursor, files_done: done, bytes_done: bytes }); }
       }
       cursor.index = i;
       const finished = i >= files.length;

@@ -5,7 +5,7 @@ import { getCategories } from '@/lib/data/public';
 import { Breadcrumbs } from '@/components/site/Breadcrumbs';
 
 export const revalidate = 60;
-export const metadata: Metadata = { title: 'Collections', description: 'Explore LUMARQ lighting by category.', alternates: { canonical: '/collections' } };
+export const metadata: Metadata = { title: 'Designer Lamp Collections', description: 'Pendant lights, table lamps and floor lamps by LUMARQ. Sculptural designs, 3D printed to order in Rajkot and delivered across India.', alternates: { canonical: '/collections' } };
 
 export default async function CollectionsPage() {
   const cats = await getCategories();

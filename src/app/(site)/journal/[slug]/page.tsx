@@ -9,6 +9,8 @@ import { formatDate } from '@/lib/format';
 import { publicEnv } from '@/lib/env';
 
 export const revalidate = 60;
+// Build each page on its first visit, then serve it from cache (refreshed every 60 s and on every dashboard save).
+export function generateStaticParams() { return []; }
 type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const a = await getArticle((await params).slug);

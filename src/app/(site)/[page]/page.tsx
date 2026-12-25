@@ -8,6 +8,8 @@ import { WaIcon } from '@/components/site/WaIcon';
 import { formatDisplayNumber, pickContact, waLink } from '@/lib/whatsapp';
 
 export const revalidate = 60;
+// Build each page on its first visit, then serve it from cache (refreshed every 60 s and on every dashboard save).
+export function generateStaticParams() { return []; }
 type Props = { params: Promise<{ page: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

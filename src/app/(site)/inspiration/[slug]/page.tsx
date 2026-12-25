@@ -5,6 +5,8 @@ import { getInspiration, getProductCardsByIds } from '@/lib/data/public';
 import { Breadcrumbs } from '@/components/site/Breadcrumbs';
 import { ProductGrid } from '@/components/site/ProductCard';
 export const revalidate = 60;
+// Build each page on its first visit, then serve it from cache (refreshed every 60 s and on every dashboard save).
+export function generateStaticParams() { return []; }
 type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const c = await getInspiration((await params).slug);

@@ -207,12 +207,18 @@ export function RoomStage({ kind, apiRef, turn, spin, children }: { kind: Room; 
   );
 }
 
+/** Fetch the room images early, so Room view opens at once. */
+export function preloadRoom(kind: Room) {
+  return ['off', 'on'].map((s) => { const i = new Image(); i.src = `/rooms/${ROOMS[kind].name}-${s}.webp`; return i; });
+}
+
 /** The two room images, cross-fading with the lamp, plus a light tint of the shade colour on the wall. */
 export function RoomBackdrop({ kind, on, colour }: { kind: Room; on: boolean; colour: string }) {
   const { name, mid } = ROOMS[kind];
   const img = 'absolute inset-0 h-full w-full object-cover transition-opacity duration-500 motion-reduce:transition-none';
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+    // Wall colour underneath, so a slow connection never shows a white or black gap.
+    <div aria-hidden className="pointer-events-none absolute inset-0 isolate overflow-hidden" style={{ background: on ? '#B0977A' : '#6B6153' }}>
       <img src={`/rooms/${name}-off.webp`} alt="" draggable={false} className={img} />
       <img src={`/rooms/${name}-on.webp`} alt="" draggable={false} className={`${img} ${on ? 'opacity-100' : 'opacity-0'}`} />
       <div className={`${img} ${on ? 'opacity-100' : 'opacity-0'}`} style={{ mixBlendMode: 'multiply', background: `radial-gradient(circle at 50% ${mid}%, color-mix(in srgb, ${colour} 38%, #fff) 0%, #fff 62%)` }} />

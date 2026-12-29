@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { ModelSettings } from '@/lib/types';
 import type { RoomKind } from '@/lib/rooms';
-import { Ambient, buildGlow, isRoom, LampGlow, placeLamp, RoomBackdrop, RoomStage, type ViewerApi } from './LampLight';
+import { Ambient, buildGlow, isRoom, LampGlow, placeLamp, preloadRoom, RoomBackdrop, RoomStage, type ViewerApi } from './LampLight';
 
 export type FinishParams = { roughness: number; metalness: number; clearcoat: number };
 type Props = {
@@ -135,6 +135,8 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
   const [lightOn, setLight] = useState(false);
   const place = isRoom(kind) ? kind : null;
   const room = roomOn ? place : null, light = extras && lightOn;
+  const early = useRef<HTMLImageElement[]>([]);
+  useEffect(() => { if (place) early.current = preloadRoom(place); }, [place]);
   const turn = useRef(0); // lamp angle in Room view
   const dragX = useRef<number | null>(null);
   useEffect(() => {

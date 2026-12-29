@@ -53,7 +53,7 @@ export function ProductEditor({ product, categories, colours, finishes, products
       <div className="mt-6" role="tabpanel">
         {tab === 'Details' && <DetailsTab product={product} categories={categories} />}
         {tab === 'Photos & video' && <PhotosTab product={product} colours={colours} />}
-        {tab === '3D model' && <ModelTab product={product} categories={categories} colours={colours} finishes={finishes} />}
+        {tab === '3D model' && <ModelTab key={(product.product_models || []).find((m: Any) => m.role === 'display' && m.is_active)?.id || 'none'} product={product} categories={categories} colours={colours} finishes={finishes} />}
         {tab === 'Colours & finishes' && <ColoursTab product={product} colours={colours} finishes={finishes} />}
         {tab === 'Options & sizes' && <VariantsTab product={product} />}
         {tab === 'Specifications' && <SpecsTab product={product} />}
@@ -225,6 +225,7 @@ function ModelTab({ product, categories, colours, finishes }: { product: Any; ca
   const models: Any[] = [...(product.product_models || [])].sort((a, b) => b.created_at.localeCompare(a.created_at));
   const display = models.find((m) => m.role === 'display' && m.is_active && m.status === 'ready');
   const originals = models.filter((m) => m.role === 'original');
+  const converted = Boolean(display?.recolour_materials?.includes('lumarq_body')); // made from an STL: one material
   const [progress, setProgress] = useState('');
   const [axis, setAxis] = useState<'z' | 'y'>('z');
   const [unit, setUnit] = useState<'mm' | 'cm' | 'm' | 'in'>('mm');
@@ -301,8 +302,8 @@ function ModelTab({ product, categories, colours, finishes }: { product: Any; ca
             <L label="Furthest zoom (m)"><input type="number" step="0.1" min="0" className={inputCls} value={s.maxDistance ?? ''} placeholder="20" onChange={(e) => setS({ ...s, maxDistance: e.target.value === '' ? undefined : Number(e.target.value) })} /></L>
             <L label="Highest view angle (°)" help="0 = from directly above"><input type="number" min="0" max="180" className={inputCls} value={s.minPolarAngle ?? ''} placeholder="10" onChange={(e) => setS({ ...s, minPolarAngle: e.target.value === '' ? undefined : Number(e.target.value) })} /></L>
             <L label="Lowest view angle (°)" help="180 = from directly below"><input type="number" min="0" max="180" className={inputCls} value={s.maxPolarAngle ?? ''} placeholder="150" onChange={(e) => setS({ ...s, maxPolarAngle: e.target.value === '' ? undefined : Number(e.target.value) })} /></L>
-            {display && display.source_model_id && <p className="text-xs text-graphite sm:col-span-2">Converted STL models have one recolourable material, so every colour applies to the whole lamp.</p>}
-            {display && !display.source_model_id && <L wide label="Recolourable materials" help="Comma-separated material names from your GLB. Leave empty to recolour every material."><input className={inputCls} value={recolour} onChange={(e) => setRecolour(e.target.value)} /></L>}
+            {display && converted && <p className="text-xs text-graphite sm:col-span-2">Converted STL models have one recolourable material, so every colour applies to the whole lamp.</p>}
+            {display && !converted && <L wide label="Recolourable materials" help="Comma-separated material names from your GLB. Leave empty to recolour every material."><input className={inputCls} value={recolour} onChange={(e) => setRecolour(e.target.value)} /></L>}
           </div>
         </Card>
       </div>

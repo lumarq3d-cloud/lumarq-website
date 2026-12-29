@@ -85,6 +85,8 @@ export async function addProductModel(productId: string, path: string, opts: { u
     if (ext === 'glb') {
       const buf = await takeUpload(admin, path, UPLOAD_RULES.glb.maxBytes);
       const { materialNames } = validateGlb(buf);
+      // Colours apply to the shade when the file names one, otherwise to its first material (never the bulb or cable if avoidable).
+      const body = materialNames.find((n) => /shade|body/i.test(n)) ?? materialNames.find((n) => !/bulb|cable|cord|wire/i.test(n)) ?? materialNames[0];
       const dest = `products/${productId}/${fileName}`;
       await db.storage.from(PRIVATE_BUCKET).move(path, dest);
       const { data: orig } = await db.from('product_models').insert({ product_id: productId, format: 'glb', role: 'original', bucket: PRIVATE_BUCKET, storage_path: dest, file_name: fileName, size_bytes: buf.length, status: 'ready' }).select().single();
@@ -92,9 +94,9 @@ export async function addProductModel(productId: string, path: string, opts: { u
       const { error } = await db.storage.from(PUBLIC_BUCKET).upload(pub, buf, { contentType: 'model/gltf-binary', upsert: true });
       if (error) throw new Error(error.message);
       await db.from('product_models').update({ is_active: false }).eq('product_id', productId).eq('role', 'display');
-      await db.from('product_models').insert({ product_id: productId, format: 'glb', role: 'display', bucket: PUBLIC_BUCKET, storage_path: pub, url: publicUrl(db, pub), file_name: fileName, size_bytes: buf.length, status: 'ready', source_model_id: orig?.id, recolour_materials: materialNames.slice(0, 1) });
+      await db.from('product_models').insert({ product_id: productId, format: 'glb', role: 'display', bucket: PUBLIC_BUCKET, storage_path: pub, url: publicUrl(db, pub), file_name: fileName, size_bytes: buf.length, status: 'ready', source_model_id: orig?.id, recolour_materials: body ? [body] : [] });
       refreshSite();
-      return { ok: true, message: `GLB added. Materials found: ${materialNames.join(', ') || 'none'}. Choose which are recolourable in 3D settings.` };
+      return { ok: true, message: `GLB added. Materials found: ${materialNames.join(', ') || 'none'}. Colours apply to: ${body || 'the whole lamp'}. You can change this in 3D settings.` };
     }
     throw new Error('Upload an STL or GLB file. (For GLTF with separate files, export as a single GLB.)');
   } catch (e) { return { ok: false, error: (e as Error).message }; }

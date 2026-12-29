@@ -9,6 +9,7 @@ import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNo
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { ModelSettings } from '@/lib/types';
+import { Ambient, buildGlow, LampGlow, RoomBackdrop, RoomStage, type ViewerApi } from './LampLight';
 
 export type FinishParams = { roughness: number; metalness: number; clearcoat: number };
 type Props = {
@@ -25,13 +26,14 @@ function applyFinish(m: THREE.MeshPhysicalMaterial, colour: string, f: FinishPar
   m.envMapIntensity = 1.1;
 }
 
-function LampModel({ url, colour, finish, recolourMaterials, settings }: Pick<Props, 'url' | 'colour' | 'finish' | 'recolourMaterials' | 'settings'>) {
+function LampModel({ url, colour, finish, recolourMaterials, settings, lightOn, reduced }: Pick<Props, 'url' | 'colour' | 'finish' | 'recolourMaterials' | 'settings'> & { lightOn: boolean; reduced: boolean }) {
   const gltf = useGLTF(url);
   // Primitive keys so the clone is rebuilt only when these values really change.
   const recolourKey = (recolourMaterials || []).join('|');
   const rotationKey = (settings?.rotation || []).join(',');
   const scaleValue = settings?.scale;
-  const { scene, materials } = useMemo(() => {
+  const canLight = Boolean(settings?.roomView);
+  const { scene, materials, glow } = useMemo(() => {
     const scene = gltf.scene.clone(true);
     const names = recolourKey ? recolourKey.split('|') : null;
     const materials: THREE.MeshPhysicalMaterial[] = [];
@@ -55,8 +57,8 @@ function LampModel({ url, colour, finish, recolourMaterials, settings }: Pick<Pr
     });
     if (rotationKey) scene.rotation.set(...(rotationKey.split(',').map((d) => (Number(d) * Math.PI) / 180) as [number, number, number]));
     if (scaleValue && scaleValue > 0) scene.scale.multiplyScalar(scaleValue);
-    return { scene, materials };
-  }, [gltf, recolourKey, rotationKey, scaleValue]);
+    return { scene, materials, glow: canLight ? buildGlow(scene, materials) : null };
+  }, [gltf, recolourKey, rotationKey, scaleValue, canLight]);
 
   useEffect(() => {
     // Three.js materials are mutable GPU objects: updating them in place is the intended API.
@@ -64,7 +66,7 @@ function LampModel({ url, colour, finish, recolourMaterials, settings }: Pick<Pr
   }, [materials, colour, finish.roughness, finish.metalness, finish.clearcoat]);
 
   useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);
-  return <primitive object={scene} />;
+  return <LampGlow glow={glow} on={lightOn} reduced={reduced}><primitive object={scene} /></LampGlow>;
 }
 
 function Studio({ preset }: { preset: ModelSettings['environment'] }) {
@@ -80,7 +82,7 @@ function Studio({ preset }: { preset: ModelSettings['environment'] }) {
 }
 
 // Exposes camera controls to the toolbar (reset, keyboard rotate/zoom).
-function ControlsBridge({ apiRef }: { apiRef: React.MutableRefObject<{ reset: () => void; rotate: (a: number, p: number) => void; zoom: (f: number) => void } | null> }) {
+function ControlsBridge({ apiRef }: { apiRef: React.RefObject<ViewerApi | null> }) {
   const bounds = useBounds();
   const { camera, controls } = useThree();
   useEffect(() => {
@@ -117,12 +119,18 @@ function hasWebGL() {
 
 export default function ProductViewer({ url, colour, finish, recolourMaterials, settings = {}, fallbackImage, label, onReady }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
-  const api = useRef<{ reset: () => void; rotate: (a: number, p: number) => void; zoom: (f: number) => void } | null>(null);
+  const api = useRef<ViewerApi | null>(null);
   // This component only renders in the browser (loaded with ssr: false), so these can be read once.
   const [webgl] = useState(() => hasWebGL());
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [spin, setSpin] = useState(() => Boolean(settings.autoRotate) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [full, setFull] = useState(false);
+  const extras = Boolean(settings.roomView);
+  const [roomOn, setRoom] = useState(false);
+  const [lightOn, setLight] = useState(false);
+  const room = extras && roomOn, light = extras && lightOn;
+  const turn = useRef(0); // lamp angle in Room view
+  const dragX = useRef<number | null>(null);
   useEffect(() => {
     const onFs = () => setFull(document.fullscreenElement === wrap.current);
     document.addEventListener('fullscreenchange', onFs);
@@ -152,38 +160,71 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
   };
   const bg = settings.background && /^#[0-9a-f]{6}$/i.test(settings.background) ? settings.background : '#20211F';
 
+  const lamp = <LampModel url={url} colour={colour} finish={finish} recolourMaterials={recolourMaterials} settings={settings} lightOn={light} reduced={reduced} />;
+  const drag = room ? {
+    onPointerDown: (e: React.PointerEvent) => { if (!(e.target as HTMLElement).closest('button')) dragX.current = e.clientX; },
+    onPointerMove: (e: React.PointerEvent) => { if (dragX.current === null) return; turn.current += (e.clientX - dragX.current) * 0.01; dragX.current = e.clientX; },
+    onPointerUp: () => { dragX.current = null; }, onPointerLeave: () => { dragX.current = null; }, onPointerCancel: () => { dragX.current = null; },
+  } : {};
+
   return (
-    <div ref={wrap} className="on-dark relative h-full w-full touch-none select-none" style={{ background: `radial-gradient(circle at 50% 40%, color-mix(in srgb, ${bg} 82%, #fff) 0%, ${bg} 70%)` }}
+    <div ref={wrap} {...drag} className={`on-dark relative h-full w-full select-none ${room ? 'touch-pan-y' : 'touch-none'}`} style={{ containerType: 'size', background: `radial-gradient(circle at 50% 40%, color-mix(in srgb, ${bg} 82%, #fff) 0%, ${bg} 70%)` }}
       tabIndex={0} role="application" aria-roledescription="3D viewer" onKeyDown={onKey} data-cursor="ROTATE"
-      aria-label={`${label}, 3D view. Drag or use arrow keys to rotate, plus and minus to zoom, R to reset.`}>
+      aria-label={`${label}, 3D view. Drag or use arrow keys to rotate${room ? '' : ', plus and minus to zoom'}, R to reset.`}>
+      {/* The room images are 3:2, so wide screens get dark sides instead of a stretched room. */}
+      <div className={room ? 'absolute inset-y-0 left-1/2 w-full max-w-[150cqh] -translate-x-1/2' : 'absolute inset-0'}>
+      {room && <RoomBackdrop on={light} colour={colour} />}
       <ViewerBoundary fallback={fallback}>
-        <Canvas shadows dpr={[1, 2]} camera={{ position: settings.camera || [0.6, 0.35, 0.9], fov: 35, near: 0.01, far: 100 }}
+        <Canvas key={room ? 'room' : 'plain'} shadows dpr={[1, 2]} camera={{ position: settings.camera || [0.6, 0.35, 0.9], fov: 35, near: 0.01, far: 100 }}
           gl={{ antialias: true, preserveDrawingBuffer: false, toneMapping: THREE.ACESFilmicToneMapping, outputColorSpace: THREE.SRGBColorSpace }}
           onCreated={() => onReady?.()}>
           <Suspense fallback={null}>
             <Studio preset={settings.environment} />
-            <ambientLight intensity={0.15} />
-            <directionalLight position={[2, 4, 3]} intensity={1.2} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03} />
-            <Bounds fit clip observe margin={1.45}>
-              <LampModel url={url} colour={colour} finish={finish} recolourMaterials={recolourMaterials} settings={settings} />
-              <ControlsBridge apiRef={api} />
-            </Bounds>
-            <ContactShadows position={[0, -0.001, 0]} opacity={0.45} scale={4} blur={2.6} far={2} frames={reduced ? 1 : Infinity} />
+            <Ambient level={light ? 0.45 : room ? 0.7 : 1} reduced={reduced}>
+              <ambientLight intensity={0.15} />
+              <directionalLight position={room ? [-3, 2, 2] : [2, 4, 3]} intensity={room ? 0.5 : 1.2} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03} />
+            </Ambient>
+            {room ? <RoomStage apiRef={api} turn={turn} spin={spin}>{lamp}</RoomStage> : (
+              <Bounds fit clip observe margin={1.45}>
+                {lamp}
+                <ControlsBridge apiRef={api} />
+              </Bounds>
+            )}
+            {!room && <ContactShadows position={[0, -0.001, 0]} opacity={0.45} scale={4} blur={2.6} far={2} frames={reduced ? 1 : Infinity} />}
           </Suspense>
-          <OrbitControls makeDefault enableDamping={!reduced} autoRotate={spin} autoRotateSpeed={1.2}
+          {!room && <OrbitControls makeDefault enableDamping={!reduced} autoRotate={spin} autoRotateSpeed={1.2}
             minDistance={settings.minDistance ?? 0.05} maxDistance={settings.maxDistance ?? 20}
-            minPolarAngle={((settings.minPolarAngle ?? 10) * Math.PI) / 180} maxPolarAngle={((settings.maxPolarAngle ?? 150) * Math.PI) / 180} />
+            minPolarAngle={((settings.minPolarAngle ?? 10) * Math.PI) / 180} maxPolarAngle={((settings.maxPolarAngle ?? 150) * Math.PI) / 180} />}
         </Canvas>
       </ViewerBoundary>
+      </div>
+      {extras && (
+        <div className="absolute left-3 right-3 top-3 flex justify-between gap-2 text-ivory">
+          <div role="group" aria-label="Background" className="flex bg-black/55 p-1 backdrop-blur">
+            <TextButton pressed={!room} onClick={() => setRoom(false)}>Plain</TextButton>
+            <TextButton pressed={room} onClick={() => setRoom(true)}>Room</TextButton>
+          </div>
+          <div className="bg-black/55 p-1 backdrop-blur"><TextButton pressed={light} onClick={() => setLight((v) => !v)}>
+            <span aria-hidden className={`mr-2 inline-block h-2.5 w-2.5 rounded-full border border-current ${light ? 'bg-current' : ''}`} />Light {light ? 'on' : 'off'}
+          </TextButton></div>
+        </div>
+      )}
       <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1 bg-black/45 p-1 text-ivory backdrop-blur">
         <ToolButton label="Rotate left" onClick={() => api.current?.rotate(0.35, 0)}>⟲</ToolButton>
-        <ToolButton label="Zoom in" onClick={() => api.current?.zoom(0.8)}>+</ToolButton>
-        <ToolButton label="Zoom out" onClick={() => api.current?.zoom(1.25)}>−</ToolButton>
+        {!room && <ToolButton label="Zoom in" onClick={() => api.current?.zoom(0.8)}>+</ToolButton>}
+        {!room && <ToolButton label="Zoom out" onClick={() => api.current?.zoom(1.25)}>−</ToolButton>}
         <ToolButton label="Reset view" onClick={() => api.current?.reset()}>⌂</ToolButton>
         {!reduced && <ToolButton label={spin ? 'Stop rotation' : 'Rotate automatically'} pressed={spin} onClick={() => setSpin((s) => !s)}>↻</ToolButton>}
         <ToolButton label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? '⤡' : '⤢'}</ToolButton>
       </div>
     </div>
+  );
+}
+
+function TextButton({ onClick, pressed, children }: { onClick: () => void; pressed: boolean; children: ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} aria-pressed={pressed}
+      className={`h-10 px-4 text-xs font-semibold uppercase tracking-[0.12em] transition ${pressed ? 'bg-ivory text-ink' : 'hover:bg-white/15'}`}>{children}</button>
   );
 }
 

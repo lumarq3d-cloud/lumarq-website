@@ -16,6 +16,8 @@ Sign in at **your-website/admin** with Lumarq.3d@gmail.com. Everything below is 
 4. **3D model** tab: drag in the **STL** file from your slicer/CAD. LUMARQ keeps the STL private and creates a lightweight 3D model customers can rotate. Check the preview on the right; try the colour dots.
    - If the lamp appears lying on its side, choose "Y axis" under *Which way is up* and press **Re-convert**.
    - Viewer settings let you change lighting, background, start angle and zoom limits. Press **Save 3D settings**.
+- **Light on/off and Room view are automatic for every lamp with a 3D model.** The room follows the category: Pendant Lighting hangs in the dining room, Table Lighting stands on a table, Floor Lighting stands in the living room. A hanging lamp without a cable gets the black LUMARQ cable, ceiling cup and bulb. To choose yourself, use **Light and Room view** in Viewer settings.
+- Before you upload: the lamp must be the right way up, in one piece (not laid out as separate print parts), and the **height, width or diameter** must be filled in under Details.
 5. **Colours & finishes** tab: tick exactly the colours and finishes this lamp is offered in, choose the default, press **Save**. A lamp never gets colours you didn't tick.
 6. **Options & sizes**: add sizes (e.g. "Ø 400 mm"), cable lengths, materials or installation options. Press **Save options**.
 7. **Specifications**: press **Add standard fields** for wattage, bulb type, IP rating, etc. Leave anything unknown empty — empty fields are hidden from customers.

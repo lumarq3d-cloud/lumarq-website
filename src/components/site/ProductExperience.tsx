@@ -84,7 +84,7 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
                 finish={{ roughness: Number(finish?.roughness ?? 0.85), metalness: Number(finish?.metalness ?? 0), clearcoat: Number(finish?.clearcoat ?? 0) }}
                 recolourMaterials={product.model.recolour_materials} settings={product.model_settings}
                 fallbackImage={images[0]?.url} label={product.name} />
-              <p className="mt-2 text-xs text-graphite">Images are a close guide. Each lamp is made to order, so small differences are normal.</p>
+              <p className="mt-2 text-xs text-graphite">{product.model_settings?.roomView ? 'Images, room and light are a close guide.' : 'Images are a close guide.'} Each lamp is made to order, so small differences are normal.</p>
             </div>
           ) : <Gallery images={images} name={product.name} productId={product.id} />}
         </div>

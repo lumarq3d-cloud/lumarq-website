@@ -168,11 +168,11 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
   } : {};
 
   return (
-    <div ref={wrap} {...drag} className={`on-dark relative h-full w-full select-none ${room ? 'touch-pan-y' : 'touch-none'}`} style={{ containerType: 'size', background: `radial-gradient(circle at 50% 40%, color-mix(in srgb, ${bg} 82%, #fff) 0%, ${bg} 70%)` }}
+    <div ref={wrap} {...drag} className={`on-dark relative overflow-hidden h-full w-full select-none ${room ? 'touch-pan-y' : 'touch-none'}`} style={{ containerType: 'size', background: `radial-gradient(circle at 50% 40%, color-mix(in srgb, ${bg} 82%, #fff) 0%, ${bg} 70%)` }}
       tabIndex={0} role="application" aria-roledescription="3D viewer" onKeyDown={onKey} data-cursor="ROTATE"
       aria-label={`${label}, 3D view. Drag or use arrow keys to rotate${room ? '' : ', plus and minus to zoom'}, R to reset.`}>
-      {/* The room images are 3:2, so wide screens get dark sides instead of a stretched room. */}
-      <div className={room ? 'absolute inset-y-0 left-1/2 w-full max-w-[150cqh] -translate-x-1/2' : 'absolute inset-0'}>
+      {/* The room images are 3:2. In a wider box the room fills the width and loses a little at the top and bottom (up to 1.25x). */}
+      <div className={room ? 'absolute left-1/2 top-1/2 h-[max(100cqh,min(66.67cqw,125cqh))] w-full max-w-[187.5cqh] -translate-x-1/2 -translate-y-1/2' : 'absolute inset-0'}>
       {room && <RoomBackdrop on={light} colour={colour} />}
       <ViewerBoundary fallback={fallback}>
         <Canvas key={room ? 'room' : 'plain'} shadows dpr={[1, 2]} camera={{ position: settings.camera || [0.6, 0.35, 0.9], fov: 35, near: 0.01, far: 100 }}
@@ -199,7 +199,7 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
       </ViewerBoundary>
       </div>
       {extras && (
-        <div className="absolute left-3 right-3 top-3 flex justify-between gap-2 text-ivory">
+        <div data-cursor="" className="absolute left-3 right-3 top-3 flex justify-between gap-2 text-ivory">
           <div role="group" aria-label="Background" className="flex bg-black/55 p-1 backdrop-blur">
             <TextButton pressed={!room} onClick={() => setRoom(false)}>Plain</TextButton>
             <TextButton pressed={room} onClick={() => setRoom(true)}>Room</TextButton>
@@ -209,7 +209,7 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
           </TextButton></div>
         </div>
       )}
-      <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1 bg-black/45 p-1 text-ivory backdrop-blur">
+      <div data-cursor="" className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-1 bg-black/45 p-1 text-ivory backdrop-blur">
         <ToolButton label="Rotate left" onClick={() => api.current?.rotate(0.35, 0)}>⟲</ToolButton>
         {!room && <ToolButton label="Zoom in" onClick={() => api.current?.zoom(0.8)}>+</ToolButton>}
         {!room && <ToolButton label="Zoom out" onClick={() => api.current?.zoom(1.25)}>−</ToolButton>}

@@ -5,6 +5,7 @@ import { ViewTransition, useCallback, useEffect, useMemo, useRef, useState } fro
 import { lists, SaveButton, useList } from './SavedStore';
 import { WaIcon } from './WaIcon';
 import { productEnquiryMessage } from '@/lib/whatsapp';
+import { largestMetres, roomFor } from '@/lib/rooms';
 import type { ProductFull } from '@/lib/types';
 
 // The 3D engine (~600 KB) loads only when the customer opens the 3D view.
@@ -69,7 +70,8 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
   };
   const inCompare = compare.includes(product.id);
   const show3d = mode === '3d' && Boolean(product.model?.url);
-  const note = `${product.model_settings?.roomView ? 'Images, room and light are a close guide.' : 'Images are a close guide.'} Each lamp is made to order, so small differences are normal.`;
+  const kind = roomFor(product, product.model_settings);
+  const note = `${kind !== 'off' ? 'Images, room and light are a close guide.' : 'Images are a close guide.'} Each lamp is made to order, so small differences are normal.`;
 
   return (
     <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
@@ -92,7 +94,7 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
               <div className={`${STAGE} md:max-lg:aspect-square`}>
               <ProductViewer url={product.model.url} colour={colour?.hex || '#F4F2EC'}
                 finish={{ roughness: Number(finish?.roughness ?? 0.85), metalness: Number(finish?.metalness ?? 0), clearcoat: Number(finish?.clearcoat ?? 0) }}
-                recolourMaterials={product.model.recolour_materials} settings={product.model_settings}
+                recolourMaterials={product.model.recolour_materials} settings={product.model_settings} kind={kind} realSize={largestMetres(product)}
                 fallbackImage={images[0]?.url} label={product.name} />
               </div>
               <p className="mt-2 text-xs text-graphite lg:hidden">{note}</p>

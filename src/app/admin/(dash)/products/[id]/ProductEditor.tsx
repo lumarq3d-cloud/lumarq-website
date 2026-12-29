@@ -10,6 +10,7 @@ import {
   activateModel, deleteFile, deleteImage, deleteModel, deleteProduct, saveColoursAndFinishes, saveImages, saveModelSettings,
   saveProduct, saveRelated, saveSpecs, saveVariants, setFilePublic, setProductStatus,
 } from '../actions';
+import { largestMetres, roomFor } from '@/lib/rooms';
 import type { ModelSettings } from '@/lib/types';
 
 const ProductViewer = dynamic(() => import('@/components/three/ProductViewer'), { ssr: false, loading: () => <div className="grid h-full place-items-center bg-charcoal text-sm text-stone">Loading 3D preview…</div> });
@@ -52,7 +53,7 @@ export function ProductEditor({ product, categories, colours, finishes, products
       <div className="mt-6" role="tabpanel">
         {tab === 'Details' && <DetailsTab product={product} categories={categories} />}
         {tab === 'Photos & video' && <PhotosTab product={product} colours={colours} />}
-        {tab === '3D model' && <ModelTab product={product} colours={colours} finishes={finishes} />}
+        {tab === '3D model' && <ModelTab product={product} categories={categories} colours={colours} finishes={finishes} />}
         {tab === 'Colours & finishes' && <ColoursTab product={product} colours={colours} finishes={finishes} />}
         {tab === 'Options & sizes' && <VariantsTab product={product} />}
         {tab === 'Specifications' && <SpecsTab product={product} />}
@@ -214,7 +215,9 @@ function PhotosTab({ product, colours }: { product: Any; colours: Any[] }) {
   );
 }
 
-function ModelTab({ product, colours, finishes }: { product: Any; colours: Any[]; finishes: Any[] }) {
+const ROOM_LABEL = { pendant: 'Hanging in the dining room', table: 'On a table', floor: 'On the living room floor', light: 'Light switch only', off: 'No buttons' };
+
+function ModelTab({ product, categories, colours, finishes }: { product: Any; categories: Any[]; colours: Any[]; finishes: Any[] }) {
   const router = useRouter();
   const toast = useToast();
   const { run, busy } = useAction();
@@ -226,6 +229,9 @@ function ModelTab({ product, colours, finishes }: { product: Any; colours: Any[]
   const [axis, setAxis] = useState<'z' | 'y'>('z');
   const [unit, setUnit] = useState<'mm' | 'cm' | 'm' | 'in'>('mm');
   const [s, setS] = useState<ModelSettings>({ environment: 'warm', ...(product.model_settings || {}) });
+  const lamp = { ...product, category: categories.find((c) => c.id === product.category_id), subcategory: categories.find((c) => c.id === product.subcategory_id) };
+  const [glow, setGlow] = useState<string>((s.glow || []).join(', '));
+  const settings = { ...s, glow: glow.split(',').map((x) => x.trim()).filter(Boolean) };
   const [recolour, setRecolour] = useState<string>((display?.recolour_materials || []).join(', '));
   const assignedColours = colours.filter((c) => (product.product_colours || []).some((pc: Any) => pc.colour_id === c.id));
   const previewColours = assignedColours.length ? assignedColours : colours.slice(0, 5);
@@ -281,13 +287,14 @@ function ModelTab({ product, colours, finishes }: { product: Any; colours: Any[]
           )}
           {originals.some((o) => o.status === 'failed') && <Help>If conversion keeps failing, re-export the STL from your slicer or CAD tool as a binary STL and check that it is a closed solid.</Help>}
         </Card>
-        <Card title="Viewer settings" actions={<button type="button" className={btnDark} disabled={busy} onClick={async () => { const r = await run(() => saveModelSettings(product.id, s, display?.id ?? null, recolour.split(',').map((x) => x.trim()).filter(Boolean))); if (r.ok) router.refresh(); }}>Save 3D settings</button>}>
+        <Card title="Viewer settings" actions={<button type="button" className={btnDark} disabled={busy} onClick={async () => { const r = await run(() => saveModelSettings(product.id, settings, display?.id ?? null, recolour.split(',').map((x) => x.trim()).filter(Boolean))); if (r.ok) router.refresh(); }}>Save 3D settings</button>}>
           <div className="grid gap-4 sm:grid-cols-2">
             <L label="Lighting"><select className={inputCls} value={s.environment || 'warm'} onChange={(e) => setS({ ...s, environment: e.target.value as ModelSettings['environment'] })}><option value="warm">Warm interior</option><option value="studio">Neutral studio</option><option value="night">Night</option></select></L>
             <L label="Background"><input type="color" className="mt-1 h-11 w-full border border-stone" value={s.background || '#20211F'} onChange={(e) => setS({ ...s, background: e.target.value.toUpperCase() })} /></L>
             <L label="Scale" help="1 = real size. Only change if the model looks wrong."><input type="number" step="0.1" min="0.1" className={inputCls} value={s.scale ?? 1} onChange={(e) => setS({ ...s, scale: Number(e.target.value) })} /></L>
             <label className="flex items-end gap-2 pb-3 text-sm"><input type="checkbox" className="h-5 w-5" checked={!!s.autoRotate} onChange={(e) => setS({ ...s, autoRotate: e.target.checked })} />Rotate automatically</label>
-            <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={!!s.roomView} onChange={(e) => setS({ ...s, roomView: e.target.checked })} /><span>Show Light on/off and Room buttons<span className="block text-xs text-graphite">For pendant lamps only. The 3D file must be real size, with the top of the shade at the centre point.</span></span></label>
+            <L label="Light and Room view" help={`Automatic follows the lamp's category. Now: ${ROOM_LABEL[roomFor(lamp, { ...s, room: 'auto' })]}.`}><select className={inputCls} value={s.room || 'auto'} onChange={(e) => setS({ ...s, room: e.target.value as ModelSettings['room'] })}><option value="auto">Automatic (recommended)</option>{Object.entries(ROOM_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></L>
+            <L label="Parts that light up" help="Material names from your GLB, with commas. Leave empty to find them automatically."><input className={inputCls} value={glow} onChange={(e) => setGlow(e.target.value)} /></L>
             <div className="sm:col-span-2"><p className="text-sm font-semibold">Initial rotation (degrees X, Y, Z)</p><div className="flex gap-2">{[0, 1, 2].map((i) => <input key={i} aria-label={`Rotation ${'XYZ'[i]}`} type="number" className={inputCls} value={(s.rotation || [0, 0, 0])[i]} onChange={(e) => vec('rotation', i, e.target.value)} />)}</div></div>
             <div className="sm:col-span-2"><p className="text-sm font-semibold">Initial camera position (metres X, Y, Z)</p><div className="flex gap-2">{[0, 1, 2].map((i) => <input key={i} aria-label={`Camera ${'XYZ'[i]}`} type="number" step="0.05" className={inputCls} value={(s.camera || [0.6, 0.35, 0.9])[i]} onChange={(e) => vec('camera', i, e.target.value)} />)}</div><Help>The viewer also frames the lamp automatically.</Help></div>
             <L label="Closest zoom (m)"><input type="number" step="0.05" min="0" className={inputCls} value={s.minDistance ?? ''} placeholder="0.05" onChange={(e) => setS({ ...s, minDistance: e.target.value === '' ? undefined : Number(e.target.value) })} /></L>
@@ -305,7 +312,7 @@ function ModelTab({ product, colours, finishes }: { product: Any; colours: Any[]
             <>
               <div className="aspect-square w-full" data-testid="admin-3d-preview">
                 <ProductViewer url={display.url} colour={colour} finish={{ roughness: Number(finish.roughness), metalness: Number(finish.metalness), clearcoat: Number(finish.clearcoat) }}
-                  recolourMaterials={recolour.split(',').map((x) => x.trim()).filter(Boolean)} settings={s} label={product.name} />
+                  recolourMaterials={recolour.split(',').map((x) => x.trim()).filter(Boolean)} settings={settings} kind={roomFor(lamp, s)} realSize={largestMetres(product)} label={product.name} />
               </div>
               <div className="mt-4 flex flex-wrap gap-2">{previewColours.map((c) => <button key={c.id} type="button" title={c.name} aria-label={c.name} aria-pressed={c.hex === colour} onClick={() => setColour(c.hex)} className={`h-9 w-9 rounded-full ring-1 ring-stone ${c.hex === colour ? 'outline outline-2 outline-offset-2 outline-ink' : ''}`} style={{ background: c.hex }} />)}</div>
               <select aria-label="Preview finish" className={inputCls} value={finishId} onChange={(e) => setFinishId(e.target.value)}>{finishes.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select>

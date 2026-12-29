@@ -203,6 +203,7 @@ const Settings = z.object({
   minDistance: z.coerce.number().min(0).max(100).optional(), maxDistance: z.coerce.number().min(0).max(100).optional(),
   minPolarAngle: z.coerce.number().min(0).max(180).optional(), maxPolarAngle: z.coerce.number().min(0).max(180).optional(),
   environment: z.enum(['studio', 'warm', 'night']).optional(), background: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(), autoRotate: z.boolean().optional(),
+  roomView: z.boolean().optional(),
 });
 export async function saveModelSettings(productId: string, settings: unknown, displayModelId: string | null, recolour: string[]): Promise<ActionResult> {
   try {

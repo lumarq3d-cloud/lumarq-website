@@ -45,8 +45,8 @@ export function buildGlow(scene: THREE.Object3D, shades: THREE.MeshPhysicalMater
           float reach = length(toBulb) / uReach;
           float facing = abs(dot(inverseTransformDirection(normal, viewMatrix), normalize(toBulb)));
           float peak = max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.01));
-          vec3 lit = pow(diffuseColor.rgb / peak, vec3(1.25)) * pow(peak, 0.75) * vec3(${WARM.r.toFixed(3)}, ${WARM.g.toFixed(3)}, ${WARM.b.toFixed(3)});
-          totalEmissiveRadiance += uOn * lit * (0.25 + 0.95 * facing) * 1.7 / (0.55 + 0.45 * reach * reach);`);
+          vec3 lit = pow(diffuseColor.rgb / peak, vec3(1.35)) * pow(peak, 0.75) * vec3(${WARM.r.toFixed(3)}, ${WARM.g.toFixed(3)}, ${WARM.b.toFixed(3)});
+          totalEmissiveRadiance += uOn * lit * (0.2 + 0.8 * facing * facing) * 1.3 / (0.45 + 0.55 * reach * reach);`);
     };
     m.customProgramCacheKey = () => 'lumarq-glow';
     m.needsUpdate = true;

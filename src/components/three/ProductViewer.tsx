@@ -9,11 +9,14 @@ import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNo
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { ModelSettings } from '@/lib/types';
-import { Ambient, buildGlow, LampGlow, RoomBackdrop, RoomStage, type ViewerApi } from './LampLight';
+import type { RoomKind } from '@/lib/rooms';
+import { Ambient, buildGlow, isRoom, LampGlow, placeLamp, RoomBackdrop, RoomStage, type ViewerApi } from './LampLight';
 
 export type FinishParams = { roughness: number; metalness: number; clearcoat: number };
 type Props = {
   url: string; colour: string; finish: FinishParams; recolourMaterials?: string[];
+  /** Where the lamp belongs (lib/rooms.ts) and its largest real measurement in metres. */
+  kind?: RoomKind; realSize?: number | null;
   settings?: ModelSettings; fallbackImage?: string | null; label: string; onReady?: () => void;
 };
 
@@ -26,19 +29,20 @@ function applyFinish(m: THREE.MeshPhysicalMaterial, colour: string, f: FinishPar
   m.envMapIntensity = 1.1;
 }
 
-function LampModel({ url, colour, finish, recolourMaterials, settings, lightOn, reduced }: Pick<Props, 'url' | 'colour' | 'finish' | 'recolourMaterials' | 'settings'> & { lightOn: boolean; reduced: boolean }) {
+function LampModel({ url, colour, finish, recolourMaterials, settings, kind = 'light', realSize, lightOn, reduced }: Pick<Props, 'url' | 'colour' | 'finish' | 'recolourMaterials' | 'settings' | 'kind' | 'realSize'> & { lightOn: boolean; reduced: boolean }) {
   const gltf = useGLTF(url);
   // Primitive keys so the clone is rebuilt only when these values really change.
   const recolourKey = (recolourMaterials || []).join('|');
   const rotationKey = (settings?.rotation || []).join(',');
   const scaleValue = settings?.scale;
-  const canLight = Boolean(settings?.roomView);
+  const glowKey = (settings?.glow || []).join('|');
   const { scene, materials, glow } = useMemo(() => {
     const scene = gltf.scene.clone(true);
     const names = recolourKey ? recolourKey.split('|') : null;
     const materials: THREE.MeshPhysicalMaterial[] = [];
     const cache = new Map<THREE.Material, THREE.MeshPhysicalMaterial>();
     scene.traverse((o) => {
+      if ((o as THREE.Light).isLight) o.visible = false; // the site has its own light switch
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.castShadow = true; mesh.receiveShadow = false; // self-shadowing on thin printed shells causes banding
@@ -57,8 +61,9 @@ function LampModel({ url, colour, finish, recolourMaterials, settings, lightOn, 
     });
     if (rotationKey) scene.rotation.set(...(rotationKey.split(',').map((d) => (Number(d) * Math.PI) / 180) as [number, number, number]));
     if (scaleValue && scaleValue > 0) scene.scale.multiplyScalar(scaleValue);
-    return { scene, materials, glow: canLight ? buildGlow(scene, materials) : null };
-  }, [gltf, recolourKey, rotationKey, scaleValue, canLight]);
+    const lamp = isRoom(kind) ? placeLamp(scene, kind, realSize) : scene;
+    return { scene: lamp, materials, glow: kind !== 'off' ? buildGlow(lamp, materials, glowKey ? glowKey.split('|') : undefined) : null };
+  }, [gltf, recolourKey, rotationKey, scaleValue, kind, realSize, glowKey]);
 
   useEffect(() => {
     // Three.js materials are mutable GPU objects: updating them in place is the intended API.
@@ -117,7 +122,7 @@ function hasWebGL() {
   try { const c = document.createElement('canvas'); return Boolean(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
 }
 
-export default function ProductViewer({ url, colour, finish, recolourMaterials, settings = {}, fallbackImage, label, onReady }: Props) {
+export default function ProductViewer({ url, colour, finish, recolourMaterials, settings = {}, kind = 'light', realSize, fallbackImage, label, onReady }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const api = useRef<ViewerApi | null>(null);
   // This component only renders in the browser (loaded with ssr: false), so these can be read once.
@@ -125,10 +130,11 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [spin, setSpin] = useState(() => Boolean(settings.autoRotate) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [full, setFull] = useState(false);
-  const extras = Boolean(settings.roomView);
+  const extras = kind !== 'off';
   const [roomOn, setRoom] = useState(false);
   const [lightOn, setLight] = useState(false);
-  const room = extras && roomOn, light = extras && lightOn;
+  const place = isRoom(kind) ? kind : null;
+  const room = roomOn ? place : null, light = extras && lightOn;
   const turn = useRef(0); // lamp angle in Room view
   const dragX = useRef<number | null>(null);
   useEffect(() => {
@@ -160,7 +166,7 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
   };
   const bg = settings.background && /^#[0-9a-f]{6}$/i.test(settings.background) ? settings.background : '#20211F';
 
-  const lamp = <LampModel url={url} colour={colour} finish={finish} recolourMaterials={recolourMaterials} settings={settings} lightOn={light} reduced={reduced} />;
+  const lamp = <LampModel url={url} colour={colour} finish={finish} recolourMaterials={recolourMaterials} settings={settings} kind={kind} realSize={realSize} lightOn={light} reduced={reduced} />;
   const drag = room ? {
     onPointerDown: (e: React.PointerEvent) => { if (!(e.target as HTMLElement).closest('button')) dragX.current = e.clientX; },
     onPointerMove: (e: React.PointerEvent) => { if (dragX.current === null) return; turn.current += (e.clientX - dragX.current) * 0.01; dragX.current = e.clientX; },
@@ -173,7 +179,7 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
       aria-label={`${label}, 3D view. Drag or use arrow keys to rotate${room ? '' : ', plus and minus to zoom'}, R to reset.`}>
       {/* The room images are 3:2. In a wider box the room fills the width and loses a little at the top and bottom (up to 1.25x). */}
       <div className={room ? 'absolute left-1/2 top-1/2 h-[max(100cqh,min(66.67cqw,125cqh))] w-full max-w-[187.5cqh] -translate-x-1/2 -translate-y-1/2' : 'absolute inset-0'}>
-      {room && <RoomBackdrop on={light} colour={colour} />}
+      {room && <RoomBackdrop kind={room} on={light} colour={colour} />}
       <ViewerBoundary fallback={fallback}>
         <Canvas key={room ? 'room' : 'plain'} shadows dpr={[1, 2]} camera={{ position: settings.camera || [0.6, 0.35, 0.9], fov: 35, near: 0.01, far: 100 }}
           gl={{ antialias: true, preserveDrawingBuffer: false, toneMapping: THREE.ACESFilmicToneMapping, outputColorSpace: THREE.SRGBColorSpace }}
@@ -184,13 +190,13 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
               <ambientLight intensity={0.15} />
               <directionalLight position={room ? [-3, 2, 2] : [2, 4, 3]} intensity={room ? 0.5 : 1.2} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.03} />
             </Ambient>
-            {room ? <RoomStage apiRef={api} turn={turn} spin={spin}>{lamp}</RoomStage> : (
-              <Bounds fit clip observe margin={1.45}>
+            {room ? <RoomStage kind={room} apiRef={api} turn={turn} spin={spin}>{lamp}</RoomStage> : (
+              <Bounds fit clip observe margin={1.6}>
                 {lamp}
                 <ControlsBridge apiRef={api} />
               </Bounds>
             )}
-            {!room && <ContactShadows position={[0, -0.001, 0]} opacity={0.45} scale={4} blur={2.6} far={2} frames={reduced ? 1 : Infinity} />}
+            {!room && place !== 'pendant' && <ContactShadows position={[0, -0.001, 0]} opacity={0.45} scale={4} blur={2.6} far={2} frames={reduced ? 1 : Infinity} />}
           </Suspense>
           {!room && <OrbitControls makeDefault enableDamping={!reduced} autoRotate={spin} autoRotateSpeed={1.2}
             minDistance={settings.minDistance ?? 0.05} maxDistance={settings.maxDistance ?? 20}
@@ -200,11 +206,11 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
       </div>
       {extras && (
         <div data-cursor="" className="absolute left-3 right-3 top-3 flex justify-between gap-2 text-ivory">
-          <div role="group" aria-label="Background" className="flex bg-black/55 p-1 backdrop-blur">
+          {place && <div role="group" aria-label="Background" className="flex bg-black/55 p-1 backdrop-blur">
             <TextButton pressed={!room} onClick={() => setRoom(false)}>Plain</TextButton>
-            <TextButton pressed={room} onClick={() => setRoom(true)}>Room</TextButton>
-          </div>
-          <div className="bg-black/55 p-1 backdrop-blur"><TextButton pressed={light} onClick={() => setLight((v) => !v)}>
+            <TextButton pressed={Boolean(room)} onClick={() => setRoom(true)}>Room</TextButton>
+          </div>}
+          <div className="ml-auto bg-black/55 p-1 backdrop-blur"><TextButton pressed={light} onClick={() => setLight((v) => !v)}>
             <span aria-hidden className={`mr-2 inline-block h-2.5 w-2.5 rounded-full border border-current ${light ? 'bg-current' : ''}`} />Light {light ? 'on' : 'off'}
           </TextButton></div>
         </div>

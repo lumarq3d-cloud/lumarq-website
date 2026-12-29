@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 
 // Desktop-only cursor accent. The native cursor stays visible; this dot follows it and
-// expands with a label ("VIEW PRODUCT", "ROTATE") over elements marked with data-cursor.
+// expands with a label ("VIEW PRODUCT", "ROTATE") over elements marked with data-cursor (empty = plain dot, so buttons stay readable).
 // Disabled on touch screens and when the visitor prefers reduced motion.
 export function Cursor() {
   const ref = useRef<HTMLDivElement>(null);
@@ -23,7 +23,7 @@ export function Cursor() {
       x = e.clientX; y = e.clientY;
       const t = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-cursor]');
       const dark = (e.target as HTMLElement | null)?.closest('.on-dark');
-      if (t) { el.dataset.label = '1'; label.textContent = t.dataset.cursor || ''; } else { delete el.dataset.label; }
+      if (t?.dataset.cursor) { el.dataset.label = '1'; label.textContent = t.dataset.cursor; } else { delete el.dataset.label; }
       if (dark) el.dataset.dark = '1'; else delete el.dataset.dark;
     };
     const leave = () => { x = -100; y = -100; };

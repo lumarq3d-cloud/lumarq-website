@@ -13,6 +13,10 @@ const ProductViewer = dynamic(() => import('@/components/three/ProductViewer'), 
   loading: () => <div className="grid h-full place-items-center bg-charcoal text-sm text-stone">Preparing 3D view…</div>,
 });
 
+// On computers the photo / 3D box always fits on one screen, whatever the window size: it is as tall as the
+// screen allows after the header, breadcrumb and view buttons. Phones keep the full-width 4:5 box.
+const STAGE = 'aspect-[4/5] w-full lg:min-h-[260px] lg:max-h-[calc(100svh-188px)]';
+
 type Props = {
   product: ProductFull; brandName: string; productUrl: string;
   whatsapp: { number: string } | null; priceLabel: string | null; availabilityLabel: string;
@@ -64,27 +68,34 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
     setTimeout(() => setShared(null), 2500);
   };
   const inCompare = compare.includes(product.id);
+  const show3d = mode === '3d' && Boolean(product.model?.url);
+  const note = `${product.model_settings?.roomView ? 'Images, room and light are a close guide.' : 'Images are a close guide.'} Each lamp is made to order, so small differences are normal.`;
 
   return (
     <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
       {/* LEFT — media */}
       <div className="lg:col-span-7">
-        <div className="lg:sticky lg:top-24">
+        <div className="lg:sticky lg:top-[88px]">
           {product.model && (
-            <div role="tablist" aria-label="Product view" className="mb-3 inline-flex border hairline">
+            <div className="mb-3 flex items-center justify-between gap-6">
+            <div role="tablist" aria-label="Product view" className="inline-flex shrink-0 border hairline">
               {(['photos', '3d'] as const).map((m) => (
                 <button key={m} role="tab" type="button" aria-selected={mode === m} onClick={() => setMode(m)}
                   className={`h-11 px-5 text-xs font-semibold uppercase tracking-[0.16em] ${mode === m ? 'bg-ink text-ivory' : ''}`}>{m === '3d' ? 'View in 3D' : 'Photographs'}</button>
               ))}
             </div>
+            {show3d && <p className="hidden text-right text-xs leading-snug text-graphite lg:block">{note}</p>}
+            </div>
           )}
-          {mode === '3d' && product.model?.url ? (
-            <div className="aspect-[4/5] w-full md:aspect-[5/5]">
+          {show3d && product.model?.url ? (
+            <div>
+              <div className={`${STAGE} md:max-lg:aspect-square`}>
               <ProductViewer url={product.model.url} colour={colour?.hex || '#F4F2EC'}
                 finish={{ roughness: Number(finish?.roughness ?? 0.85), metalness: Number(finish?.metalness ?? 0), clearcoat: Number(finish?.clearcoat ?? 0) }}
                 recolourMaterials={product.model.recolour_materials} settings={product.model_settings}
                 fallbackImage={images[0]?.url} label={product.name} />
-              <p className="mt-2 text-xs text-graphite">{product.model_settings?.roomView ? 'Images, room and light are a close guide.' : 'Images are a close guide.'} Each lamp is made to order, so small differences are normal.</p>
+              </div>
+              <p className="mt-2 text-xs text-graphite lg:hidden">{note}</p>
             </div>
           ) : <Gallery images={images} name={product.name} productId={product.id} />}
         </div>
@@ -181,6 +192,7 @@ function Gallery({ images, name, productId }: { images: ProductFull['images']; n
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
   const [lightbox, setLightbox] = useState(false);
   const track = useRef<HTMLUListElement>(null);
+  const thumbs = useRef<HTMLUListElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const [lastImages, setLastImages] = useState(images);
   if (lastImages !== images) { setLastImages(images); setIndex(0); }
@@ -196,18 +208,25 @@ function Gallery({ images, name, productId }: { images: ProductFull['images']; n
     if (lightbox && !d.open) d.showModal(); if (!lightbox && d.open) d.close();
   }, [lightbox]);
 
+  // Keep the current thumbnail in view without moving the page itself.
+  useEffect(() => {
+    const t = thumbs.current, el = t?.children[index] as HTMLElement | undefined;
+    if (t && el) t.scrollTo({ top: el.offsetTop - (t.clientHeight - el.offsetHeight) / 2, behavior: 'smooth' });
+  }, [index]);
+
   if (!images.length) return <div className="grid aspect-[4/5] place-items-center bg-linen text-sm text-graphite">Photographs coming soon</div>;
   const onScroll = () => { const t = track.current; if (!t) return; const i = Math.round(t.scrollLeft / t.clientWidth); if (i !== index) setIndex(i); };
   const current = images[index];
 
   return (
     <div>
-      <div className="relative">
+      <div className="lg:flex lg:flex-row-reverse lg:gap-3">
+      <div className="relative lg:min-w-0 lg:flex-1">
         <ul ref={track} onScroll={onScroll} className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none]" aria-label={`${name} photographs`} aria-roledescription="carousel">
           {images.map((img, i) => (
-            <li key={img.id} className="relative aspect-[4/5] w-full shrink-0 snap-center overflow-hidden bg-linen" aria-roledescription="slide" aria-label={`${i + 1} of ${images.length}`}>
+            <li key={img.id} className={`relative ${STAGE} shrink-0 snap-center overflow-hidden bg-linen`} aria-roledescription="slide" aria-label={`${i + 1} of ${images.length}`}>
               {img.media_type === 'video' ? (
-                <video src={img.url} controls playsInline className="h-full w-full object-cover" aria-label={img.alt || name} />
+                <video src={img.url} controls playsInline className="h-full w-full object-cover lg:object-contain" aria-label={img.alt || name} />
               ) : (
                 <button type="button" className="relative block h-full w-full cursor-zoom-in" data-cursor="ZOOM"
                   onClick={(e) => { if (window.matchMedia('(pointer: fine)').matches) { const r = e.currentTarget.getBoundingClientRect(); setZoom(zoom ? null : { x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 }); } else setLightbox(true); }}
@@ -215,11 +234,11 @@ function Gallery({ images, name, productId }: { images: ProductFull['images']; n
                   onPointerLeave={() => setZoom(null)} aria-label={`Zoom photograph ${i + 1}`}>
                   {i === 0 ? (
                     <ViewTransition name={`product-${productId}`}>
-                      <Image src={img.url} alt={img.alt || name} fill priority sizes="(min-width:1024px) 58vw, 100vw" className="object-cover transition-transform duration-300"
+                      <Image src={img.url} alt={img.alt || name} fill priority sizes="(min-width:1024px) 58vw, 100vw" className="object-cover transition-transform lg:object-contain duration-300"
                         style={i === index && zoom ? { transform: 'scale(2.2)', transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined} />
                     </ViewTransition>
                   ) : (
-                    <Image src={img.url} alt={img.alt || name} fill sizes="(min-width:1024px) 58vw, 100vw" className="object-cover transition-transform duration-300"
+                    <Image src={img.url} alt={img.alt || name} fill sizes="(min-width:1024px) 58vw, 100vw" className="object-cover transition-transform lg:object-contain duration-300"
                       style={i === index && zoom ? { transform: 'scale(2.2)', transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined} />
                   )}
                 </button>
@@ -236,11 +255,12 @@ function Gallery({ images, name, productId }: { images: ProductFull['images']; n
         <button type="button" onClick={() => setLightbox(true)} className="absolute bottom-3 right-3 bg-ivory/90 px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em]">Full screen</button>
         <p className="absolute bottom-3 left-3 bg-ivory/90 px-2 py-1 text-xs tabular" aria-live="polite">{index + 1} / {images.length}</p>
       </div>
-      {current?.caption && <p className="mt-2 text-xs text-graphite">{current.caption}</p>}
+      {current?.caption && <p className="mt-2 text-xs text-graphite lg:hidden">{current.caption}</p>}
       {images.length > 1 && (
-        <ul className="mt-3 grid grid-cols-6 gap-2 md:grid-cols-8" aria-label="Thumbnails">
+        <div className="relative mt-3 lg:mt-0 lg:w-16 lg:shrink-0">
+        <ul ref={thumbs} className="grid grid-cols-6 gap-2 md:grid-cols-8 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:overflow-y-auto lg:p-[3px] lg:[scrollbar-width:none]" aria-label="Thumbnails">
           {images.map((img, i) => (
-            <li key={img.id}>
+            <li key={img.id} className="lg:shrink-0">
               <button type="button" onClick={() => go(i)} aria-label={`Show photograph ${i + 1}`} aria-current={i === index}
                 className={`relative block aspect-square w-full overflow-hidden bg-linen ring-offset-2 ${i === index ? 'ring-1 ring-ink' : 'opacity-70 hover:opacity-100'}`}>
                 {img.media_type === 'video' ? <span className="grid h-full place-items-center text-xs">▶</span> : <Image src={img.thumb_url || img.url} alt="" fill sizes="96px" className="object-cover" />}
@@ -248,7 +268,10 @@ function Gallery({ images, name, productId }: { images: ProductFull['images']; n
             </li>
           ))}
         </ul>
+        </div>
       )}
+      </div>
+      {current?.caption && <p className="mt-2 hidden text-xs text-graphite lg:block">{current.caption}</p>}
       <dialog ref={dialog} onClose={() => setLightbox(false)} aria-label={`${name} photographs, full screen`}
         className="m-0 h-[100dvh] max-h-none w-screen max-w-none bg-charcoal p-0 text-ivory backdrop:bg-black/80"
         onKeyDown={(e) => { if (e.key === 'ArrowRight') go(index + 1); if (e.key === 'ArrowLeft') go(index - 1); }}>

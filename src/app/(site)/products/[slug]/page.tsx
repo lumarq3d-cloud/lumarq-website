@@ -11,8 +11,6 @@ import { pickContact, waNumber } from '@/lib/whatsapp';
 import { publicEnv } from '@/lib/env';
 
 export const revalidate = 60;
-// Build each page on its first visit, then serve it from cache (refreshed every 60 s and on every dashboard save).
-export function generateStaticParams() { return []; }
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -53,9 +51,9 @@ export default async function ProductPage({ params }: Props) {
   crumbs.push({ name: product.name, href: `/products/${product.slug}` });
 
   return (
-    <div className="mx-auto max-w-[1440px] px-5 pb-32 pt-28 md:px-10 lg:pb-28">
+    <div className="mx-auto max-w-[1440px] px-5 pb-32 pt-28 md:px-10 lg:pb-28 lg:pt-[88px]">
       <Breadcrumbs items={crumbs} />
-      <div className="mt-6">
+      <div className="mt-6 lg:mt-3">
         <ProductExperience product={product} brandName={settings.brand.name} productUrl={url}
           whatsapp={contact ? { number: waNumber(contact) } : null} priceLabel={price}
           availabilityLabel={AVAILABILITY_LABEL[product.availability] || product.availability}>

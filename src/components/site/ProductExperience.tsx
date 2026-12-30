@@ -60,6 +60,17 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
   }) + [label(cables, cableId) && `\nCable length: ${label(cables, cableId)}`, label(installs, installId) && `\nInstallation: ${label(installs, installId)}`].filter(Boolean).join('');
   const waHref = whatsapp ? `https://wa.me/${whatsapp.number}?text=${encodeURIComponent(message)}` : null;
 
+  // Choosing a colour must always show that colour: its own photographs when there are some, otherwise the 3D lamp.
+  const media = useRef<HTMLDivElement>(null);
+  const pickColour = (c: ProductFull['colours'][number]) => {
+    setColourId(c.id);
+    if (c.finish_id && product.finishes.some((f) => f.id === c.finish_id)) setFinishId(c.finish_id);
+    if (mode === '3d' || !product.model?.url || product.images.some((i) => i.colour_id === c.id)) return;
+    setMode('3d');
+    // On phones the lamp is above the colour buttons: bring it into view the first time.
+    if (window.matchMedia('(max-width: 1023px)').matches) media.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+
   const share = async () => {
     const data = { title: product.name, text: `${product.name} — ${brandName}`, url: productUrl };
     try {
@@ -76,7 +87,7 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
   return (
     <div className="grid gap-10 lg:grid-cols-12 lg:gap-16">
       {/* LEFT — media */}
-      <div className="lg:col-span-7">
+      <div ref={media} className="scroll-mt-24 lg:col-span-7">
         <div className="lg:sticky lg:top-[88px]">
           {product.model && (
             <div className="mb-3 flex items-center justify-between gap-6">
@@ -120,7 +131,7 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
               <legend className="eyebrow mb-3 flex w-full justify-between text-graphite"><span>Colour</span><span className="normal-case tracking-normal text-ink">{colour?.name}</span></legend>
               <div className="flex flex-wrap gap-3">
                 {product.colours.map((c) => (
-                  <button key={c.id} type="button" onClick={() => { setColourId(c.id); if (c.finish_id && product.finishes.some((f) => f.id === c.finish_id)) setFinishId(c.finish_id); }}
+                  <button key={c.id} type="button" onClick={() => pickColour(c)}
                     aria-pressed={c.id === colourId} aria-label={c.name} title={c.name}
                     className={`grid h-12 w-12 place-items-center rounded-full border transition ${c.id === colourId ? 'border-ink' : 'border-transparent hover:border-stone'}`}>
                     <span className="h-9 w-9 rounded-full ring-1 ring-black/10" style={{ background: c.hex }} />

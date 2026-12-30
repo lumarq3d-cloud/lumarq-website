@@ -22,6 +22,7 @@ type Props = {
 
 function applyFinish(m: THREE.MeshPhysicalMaterial, colour: string, f: FinishParams) {
   m.color.set(colour);
+  if (m.transparent) { m.roughness = 0.22; m.metalness = 0; m.envMapIntensity = 1.1; return; } // see-through shades stay clear in every finish
   m.roughness = f.roughness;
   m.metalness = f.metalness;
   m.clearcoat = f.clearcoat;
@@ -66,6 +67,8 @@ function LampModel({ url, colour, finish, recolourMaterials, settings, kind = 'l
         if (!cache.has(src)) {
           const s = src as THREE.MeshStandardMaterial;
           const m = new THREE.MeshPhysicalMaterial({ name: src.name, side: THREE.DoubleSide, map: s.map ?? null, normalMap: s.normalMap ?? null, aoMap: s.aoMap ?? null });
+          // Clear parts keep letting you see inside: a tinted, see-through wall (also right in front of the room picture).
+          if ((src as THREE.MeshPhysicalMaterial).transmission > 0) { m.transparent = true; m.opacity = 0.6; m.depthWrite = false; }
           cache.set(src, m); materials.push(m);
         }
         return cache.get(src)!;

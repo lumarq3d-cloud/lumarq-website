@@ -29,6 +29,21 @@ function applyFinish(m: THREE.MeshPhysicalMaterial, colour: string, f: FinishPar
   m.envMapIntensity = 1.1;
 }
 
+/**
+ * Which materials follow the customer's colour. If the saved names are not in this file (a new 3D file with other
+ * part names was uploaded), the shade is found by name instead, so the colour buttons always work.
+ */
+function colourNames(scene: THREE.Object3D, saved: string[]): Set<string> {
+  const all = new Set<string>();
+  scene.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const x of Array.isArray(m) ? m : [m]) all.add(x.name); });
+  const list = [...all], found = list.filter((n) => saved.includes(n));
+  if (!saved.length) return all; // nothing saved: the whole lamp is recoloured
+  if (found.length) return new Set(found);
+  const shade = list.filter((n) => /shade|body/i.test(n));
+  const parts = shade.length ? shade : list.filter((n) => !/bulb|cable|cord|wire|rope|fitting|socket|metal/i.test(n));
+  return new Set(parts.length ? parts : list);
+}
+
 function LampModel({ url, colour, finish, recolourMaterials, settings, kind = 'light', realSize, lightOn, reduced }: Pick<Props, 'url' | 'colour' | 'finish' | 'recolourMaterials' | 'settings' | 'kind' | 'realSize'> & { lightOn: boolean; reduced: boolean }) {
   const gltf = useGLTF(url);
   // Primitive keys so the clone is rebuilt only when these values really change.
@@ -38,7 +53,7 @@ function LampModel({ url, colour, finish, recolourMaterials, settings, kind = 'l
   const glowKey = (settings?.glow || []).join('|');
   const { scene, materials, glow } = useMemo(() => {
     const scene = gltf.scene.clone(true);
-    const names = recolourKey ? recolourKey.split('|') : null;
+    const names = colourNames(scene, recolourKey ? recolourKey.split('|') : []);
     const materials: THREE.MeshPhysicalMaterial[] = [];
     const cache = new Map<THREE.Material, THREE.MeshPhysicalMaterial>();
     scene.traverse((o) => {
@@ -47,9 +62,7 @@ function LampModel({ url, colour, finish, recolourMaterials, settings, kind = 'l
       if (!mesh.isMesh) return;
       mesh.castShadow = true; mesh.receiveShadow = false; // self-shadowing on thin printed shells causes banding
       const swap = (src: THREE.Material) => {
-        // No list configured → every material is recolourable (converted STL models have exactly one).
-        const recolour = names ? names.includes(src.name) : true;
-        if (!recolour) return src;
+        if (!names.has(src.name)) return src;
         if (!cache.has(src)) {
           const s = src as THREE.MeshStandardMaterial;
           const m = new THREE.MeshPhysicalMaterial({ name: src.name, side: THREE.DoubleSide, map: s.map ?? null, normalMap: s.normalMap ?? null, aoMap: s.aoMap ?? null });
@@ -135,6 +148,7 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
   const [lightOn, setLight] = useState(false);
   const place = isRoom(kind) ? kind : null;
   const room = roomOn ? place : null, light = extras && lightOn;
+  const long = place === 'pendant' && (realSize ?? 0) > 1; // e.g. a linear light over a table
   const early = useRef<HTMLImageElement[]>([]);
   useEffect(() => { if (place) early.current = preloadRoom(place); }, [place]);
   const turn = useRef(0); // lamp angle in Room view
@@ -179,8 +193,9 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
     <div ref={wrap} {...drag} className={`on-dark relative overflow-hidden h-full w-full select-none ${room ? 'touch-pan-y' : 'touch-none'}`} style={{ containerType: 'size', background: `radial-gradient(circle at 50% 40%, color-mix(in srgb, ${bg} 82%, #fff) 0%, ${bg} 70%)` }}
       tabIndex={0} role="application" aria-roledescription="3D viewer" onKeyDown={onKey} data-cursor="ROTATE"
       aria-label={`${label}, 3D view. Drag or use arrow keys to rotate${room ? '' : ', plus and minus to zoom'}, R to reset.`}>
-      {/* The room images are 3:2. In a wider box the room fills the width and loses a little at the top and bottom (up to 1.25x). */}
-      <div className={room ? 'absolute left-1/2 top-1/2 h-[max(100cqh,min(66.67cqw,125cqh))] w-full max-w-[187.5cqh] -translate-x-1/2 -translate-y-1/2' : 'absolute inset-0'}>
+      {/* The room images are 3:2. In a wider box the room fills the width and loses a little at the top and bottom (up to 1.25x).
+          Long pendants need a frame at least 1.2 times as wide as it is tall, so on phones their ends are not cut off. */}
+      <div className={room ? `absolute left-1/2 top-1/2 ${long ? 'h-[min(83.33cqw,max(100cqh,min(66.67cqw,125cqh)))]' : 'h-[max(100cqh,min(66.67cqw,125cqh))]'} w-full max-w-[187.5cqh] -translate-x-1/2 -translate-y-1/2` : 'absolute inset-0'}>
       {room && <RoomBackdrop kind={room} on={light} colour={colour} />}
       <ViewerBoundary fallback={fallback}>
         <Canvas key={room ? 'room' : 'plain'} shadows dpr={[1, 2]} camera={{ position: settings.camera || [0.6, 0.35, 0.9], fov: 35, near: 0.01, far: 100 }}

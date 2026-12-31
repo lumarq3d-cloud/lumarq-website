@@ -85,7 +85,10 @@ export async function uploadToStaging(file: File, kinds: UploadKind[], onProgres
   if (file.size > RULES[kind].max * 1048576) throw new Error(`${file.name} is larger than ${RULES[kind].max} MB.`);
   onProgress?.(`Uploading ${file.name}…`);
   const path = `uploads/${crypto.randomUUID()}/${safeName(file.name)}`;
-  const { error } = await browserClient().storage.from('private-originals').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+  // The private upload area does not list video types, and a File keeps its own type, so videos are
+  // sent as plain bytes. The server gives them the right video type when it publishes them.
+  const body = kind === 'video' ? file.slice(0, file.size, 'application/octet-stream') : file;
+  const { error } = await browserClient().storage.from('private-originals').upload(path, body, { contentType: body.type || 'application/octet-stream', upsert: false });
   if (error) throw new Error(`${file.name}: ${error.message}`);
   return path;
 }

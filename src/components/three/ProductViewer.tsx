@@ -216,7 +216,7 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
                 <ControlsBridge apiRef={api} />
               </Bounds>
             )}
-            {!room && place !== 'pendant' && <ContactShadows position={[0, -0.001, 0]} opacity={0.45} scale={4} blur={2.6} far={2} frames={reduced ? 1 : Infinity} />}
+            {!room && place !== 'pendant' && place !== 'wall' && <ContactShadows position={[0, -0.001, 0]} opacity={0.45} scale={4} blur={2.6} far={2} frames={reduced ? 1 : Infinity} />}
           </Suspense>
           {!room && <OrbitControls makeDefault enableDamping={!reduced} autoRotate={spin} autoRotateSpeed={1.2}
             minDistance={settings.minDistance ?? 0.05} maxDistance={settings.maxDistance ?? 20}

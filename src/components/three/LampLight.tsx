@@ -2,7 +2,7 @@
 /* eslint-disable react-hooks/immutability -- three.js objects are mutable by design and are updated every frame */
 // Light on/off and Room view for the 3D lamp viewer.
 // Each room is a pair of pre-rendered images (lamp off / lamp on) made with exactly the camera below, and placeLamp
-// puts any lamp file at the right spot and true size: hanging, on the table or on the floor.
+// puts any lamp file at the right spot and true size: hanging, on the table, on the floor or on the wall.
 import { createPortal, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows } from '@react-three/drei';
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
@@ -14,6 +14,7 @@ const ROOMS = {
   pendant: { name: 'dining', half: 0.65, distance: 2.6, eye: -0.28, mid: 37, maxHeight: 0.72, maxWidth: 1.5, base: 0 },
   table: { name: 'table', half: 0.4, distance: 1.6, eye: 0.2, mid: 58, maxHeight: 0.5, maxWidth: 0.62, base: 0 },
   floor: { name: 'living', half: 1.3, distance: 5.2, eye: 0.68, mid: 45, maxHeight: 1.65, maxWidth: 1.3, base: 0.012 },
+  wall: { name: 'wall', half: 0.4, distance: 1.6, eye: 0, mid: 50, maxHeight: 0.5, maxWidth: 0.62, base: 0 },
 };
 export type Room = keyof typeof ROOMS;
 export const isRoom = (kind: string): kind is Room => kind in ROOMS;
@@ -24,7 +25,7 @@ export type Glow = { spots: { uBulb: { value: THREE.Vector3 } }[]; centres: THRE
 export type ViewerApi = { reset: () => void; rotate: (azimuth: number, polar: number) => void; zoom: (factor: number) => void };
 
 /**
- * Puts the lamp at its spot: pendants hang from the origin (top of the shade), other lamps stand on it.
+ * Puts the lamp at its spot: pendants hang from the origin (top of the shade), wall lamps are centred on it, other lamps stand on it.
  * Files without their own cable get the standard LUMARQ black cable, ceiling cup, holder and bulb.
  */
 export function placeLamp(model: THREE.Object3D, kind: Room, realSize?: number | null): THREE.Group {
@@ -44,7 +45,7 @@ export function placeLamp(model: THREE.Object3D, kind: Room, realSize?: number |
   if (!readyMade) {
     const c = box.getCenter(new THREE.Vector3()).multiplyScalar(scale);
     model.scale.multiplyScalar(scale); model.position.multiplyScalar(scale);
-    model.position.add(new THREE.Vector3(-c.x, wired ? CEILING - box.max.y * scale : kind === 'pendant' ? -box.max.y * scale : -box.min.y * scale, -c.z));
+    model.position.add(new THREE.Vector3(-c.x, wired ? CEILING - box.max.y * scale : kind === 'pendant' ? -box.max.y * scale : kind === 'wall' ? -c.y : -box.min.y * scale, -c.z));
   }
   if (kind === 'pendant' && !wired) {
     const black = new THREE.MeshStandardMaterial({ name: 'cable', color: '#1b1a19', roughness: 0.45 });
@@ -202,7 +203,9 @@ export function RoomStage({ kind, apiRef, turn, spin, children }: { kind: Room; 
   return (
     <>
       <group ref={group} position-y={base}>{children}</group>
-      {kind !== 'pendant' && <ContactShadows position={[0, base + 0.001, 0]} opacity={0.55} scale={ROOMS[kind].half * 1.6} blur={1.6} far={ROOMS[kind].half * 0.6} />}
+      {kind !== 'pendant' && kind !== 'wall' && <ContactShadows position={[0, base + 0.001, 0]} opacity={0.55} scale={ROOMS[kind].half * 1.6} blur={1.6} far={ROOMS[kind].half * 0.6} />}
+      {/* On the wall the soft shadow falls behind the lamp, a little below it. */}
+      {kind === 'wall' && <ContactShadows position={[0, -0.014, -0.06]} rotation={[Math.PI, 0, 0]} opacity={0.5} scale={ROOMS.wall.half * 1.6} blur={2.2} far={0.2} />}
     </>
   );
 }

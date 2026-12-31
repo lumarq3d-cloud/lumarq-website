@@ -215,7 +215,7 @@ function PhotosTab({ product, colours }: { product: Any; colours: Any[] }) {
   );
 }
 
-const ROOM_LABEL = { pendant: 'Hanging in the dining room', table: 'On a table', floor: 'On the living room floor', light: 'Light switch only', off: 'No buttons' };
+const ROOM_LABEL = { pendant: 'Hanging in the dining room', table: 'On a table', floor: 'On the living room floor', wall: 'Hung on the wall', light: 'Light switch only', off: 'No buttons' };
 
 function ModelTab({ product, categories, colours, finishes }: { product: Any; categories: Any[]; colours: Any[]; finishes: Any[] }) {
   const router = useRouter();

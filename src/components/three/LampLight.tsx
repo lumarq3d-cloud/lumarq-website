@@ -106,20 +106,22 @@ export function buildGlow(scene: THREE.Object3D, recoloured: THREE.MeshPhysicalM
     const reach = Math.max(0.02, (size.x + size.z) / 4);
     const spot = { uBulb: { value: new THREE.Vector3() } };
     glow.spots.push(spot); glow.centres.push(own.length ? middle(own) : several ? middle([boxes[i]]) : glow.centre);
-    const uniforms = { ...spot, uOn: glow.on, uReach: { value: reach }, uTall: { value: Math.min(1, reach / (size.y / 2 || 1)) } };
+    // A lamp file can carry its own light colour (e.g. 3000 K) on a material; otherwise the standard warm one.
+    const own3d = (m.userData as { lightColour?: string }).lightColour;
+    const uniforms = { ...spot, uTint: { value: own3d ? new THREE.Color(own3d) : WARM }, uOn: glow.on, uReach: { value: reach }, uTall: { value: Math.min(1, reach / (size.y / 2 || 1)) } };
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vGlowPos;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvGlowPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vGlowPos;\nuniform float uOn;\nuniform vec3 uBulb;\nuniform float uReach;\nuniform float uTall;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vGlowPos;\nuniform float uOn;\nuniform vec3 uBulb;\nuniform float uReach;\nuniform float uTall;\nuniform vec3 uTint;')
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           vec3 toBulb = (uBulb - vGlowPos) * vec3(1.0, uTall, 1.0); // tall lamps are lit along their whole height
           float reach = length(toBulb) / uReach;
           float facing = abs(dot(inverseTransformDirection(normal, viewMatrix), normalize(toBulb)));
           float peak = max(max(diffuseColor.r, diffuseColor.g), max(diffuseColor.b, 0.01));
-          vec3 lit = pow(diffuseColor.rgb / peak, vec3(1.35)) * pow(peak, 0.75) * vec3(${WARM.r.toFixed(3)}, ${WARM.g.toFixed(3)}, ${WARM.b.toFixed(3)});
+          vec3 lit = pow(diffuseColor.rgb / peak, vec3(1.35)) * pow(peak, 0.75) * uTint;
           totalEmissiveRadiance += uOn * lit * (0.2 + 0.8 * facing * facing) * 1.3 / (0.45 + 0.55 * reach * reach);`);
     };
     m.customProgramCacheKey = () => 'lumarq-glow';

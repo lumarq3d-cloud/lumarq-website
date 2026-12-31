@@ -1,7 +1,7 @@
 import type { ModelSettings } from './types';
 
 /** How a lamp is shown in the 3D view: which room it stands or hangs in, or only the light switch, or neither. */
-export type RoomKind = 'pendant' | 'table' | 'floor' | 'light' | 'off';
+export type RoomKind = 'pendant' | 'table' | 'floor' | 'wall' | 'light' | 'off';
 
 type LampInfo = {
   category?: { slug?: string | null; name?: string | null } | null;
@@ -10,7 +10,7 @@ type LampInfo = {
 };
 
 const RULES: [RegExp, RoomKind][] = [
-  [/wall|sconce/, 'light'], [/floor|standing/, 'floor'], [/table|desk|bedside/, 'table'], [/pendant|chandelier|ceiling|hang|suspen/, 'pendant'],
+  [/wall|sconce/, 'wall'], [/floor|standing/, 'floor'], [/table|desk|bedside/, 'table'], [/pendant|chandelier|ceiling|hang|suspen/, 'pendant'],
 ];
 
 /** Every lamp gets the light switch and a room by default. The room follows its category, unless 3D settings say otherwise. */

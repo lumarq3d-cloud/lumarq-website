@@ -52,7 +52,7 @@ export type ModelSettings = {
   minDistance?: number; maxDistance?: number; minPolarAngle?: number; maxPolarAngle?: number;
   environment?: 'studio' | 'warm' | 'night'; background?: string; autoRotate?: boolean; upAxis?: 'z' | 'y';
   /** Light switch and Room view. 'auto' (or empty) follows the lamp's category: see lib/rooms.ts. */
-  room?: 'auto' | 'pendant' | 'table' | 'floor' | 'light' | 'off';
+  room?: 'auto' | 'pendant' | 'table' | 'floor' | 'wall' | 'light' | 'off';
   /** Material names that light up. Empty = found automatically. */
   glow?: string[];
 };

@@ -53,11 +53,18 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
   const label = (list: typeof sizes, id: string | null) => list.find((v) => v.id === id)?.label ?? null;
 
   const images = useMemo(() => {
-    const imgs = product.images.filter((i) => i.media_type === 'image' || i.media_type === 'video');
+    const all = product.images.filter((i) => i.media_type === 'image' || i.media_type === 'video');
+    // Photos whose alt text starts "Top colour <Name>" show the top part in that colour; the rest are stand-colour photos.
+    const isTop = (i: (typeof all)[number]) => (i.alt || '').startsWith('Top colour ');
+    const imgs = all.filter((i) => !isTop(i));
+    if (accent) {
+      const top = all.filter((i) => (i.alt || '').startsWith(`Top colour ${accent.name}`));
+      if (top.length) return [...top, ...imgs];
+    }
     if (!colourId) return imgs;
     const forColour = imgs.filter((i) => i.colour_id === colourId);
     return forColour.length ? [...forColour, ...imgs.filter((i) => i.colour_id !== colourId)] : imgs;
-  }, [product.images, colourId]);
+  }, [product.images, colourId, accent]);
 
   const message = productEnquiryMessage(brandName, product, productUrl, {
     colour: colour?.name ? (colour.name + (accent ? `, top colour: ${accent.name}` : '')) : undefined, finish: finish?.name, size: label(sizes, sizeId), material: label(materials, materialId) || undefined, quantity: qty,
@@ -149,7 +156,7 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
               <legend className="eyebrow mb-3 flex w-full justify-between text-graphite"><span>Top colour</span><span className="normal-case tracking-normal text-ink">{accent?.name ?? 'As shown'}</span></legend>
               <div className="flex flex-wrap gap-3">
                 {product.colours.map((c) => (
-                  <button key={c.id} type="button" onClick={() => { setAccentId(c.id === accentId ? null : c.id); setMode('3d'); }}
+                  <button key={c.id} type="button" onClick={() => { const next = c.id === accentId ? null : c.id; setAccentId(next); if (!next || !product.images.some((i) => (i.alt || '').startsWith('Top colour ' + c.name))) setMode('3d'); }}
                     aria-pressed={c.id === accentId} aria-label={`Top colour ${c.name}`} title={c.name}
                     className={`grid h-12 w-12 place-items-center rounded-full border transition ${c.id === accentId ? 'border-ink' : 'border-transparent hover:border-stone'}`}>
                     <span className="h-9 w-9 rounded-full ring-1 ring-black/10" style={{ background: c.hex }} />

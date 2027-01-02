@@ -15,6 +15,8 @@ import { Ambient, buildGlow, isRoom, LampGlow, placeLamp, preloadRoom, RoomBackd
 export type FinishParams = { roughness: number; metalness: number; clearcoat: number };
 type Props = {
   url: string; colour: string; finish: FinishParams; recolourMaterials?: string[];
+  /** Second colour for the parts listed as `name:2` in the recolourable materials (e.g. the shade). Empty = keep the model's own colour. */
+  accentColour?: string | null;
   /** Where the lamp belongs (lib/rooms.ts) and its largest real measurement in metres. */
   kind?: RoomKind; realSize?: number | null;
   settings?: ModelSettings; fallbackImage?: string | null; label: string; onReady?: () => void;
@@ -45,16 +47,22 @@ function colourNames(scene: THREE.Object3D, saved: string[]): Set<string> {
   return new Set(parts.length ? parts : list);
 }
 
-function LampModel({ url, colour, finish, recolourMaterials, settings, kind = 'light', realSize, lightOn, reduced }: Pick<Props, 'url' | 'colour' | 'finish' | 'recolourMaterials' | 'settings' | 'kind' | 'realSize'> & { lightOn: boolean; reduced: boolean }) {
+function LampModel({ url, colour, accentColour, finish, recolourMaterials, settings, kind = 'light', realSize, lightOn, reduced }: Pick<Props, 'url' | 'colour' | 'accentColour' | 'finish' | 'recolourMaterials' | 'settings' | 'kind' | 'realSize'> & { lightOn: boolean; reduced: boolean }) {
   const gltf = useGLTF(url);
   // Primitive keys so the clone is rebuilt only when these values really change.
   const recolourKey = (recolourMaterials || []).join('|');
   const rotationKey = (settings?.rotation || []).join(',');
   const scaleValue = settings?.scale;
   const glowKey = (settings?.glow || []).join('|');
-  const { scene, materials, glow } = useMemo(() => {
+  const { scene, materials, glow, accents } = useMemo(() => {
     const scene = gltf.scene.clone(true);
-    const names = colourNames(scene, recolourKey ? recolourKey.split('|') : []);
+    const saved = recolourKey ? recolourKey.split('|') : [];
+    const accentNames = new Set(saved.filter((n) => n.endsWith(':2')).map((n) => n.slice(0, -2)));
+    const primary = saved.filter((n) => !n.endsWith(':2'));
+    const base = accentNames.size && !primary.length ? new Set<string>() : colourNames(scene, primary);
+    const names = new Set<string>([...base].filter((n) => !accentNames.has(n)));
+    accentNames.forEach((n) => names.add(n));
+    const accents = new Set<THREE.MeshPhysicalMaterial>();
     const materials: THREE.MeshPhysicalMaterial[] = [];
     const cache = new Map<THREE.Material, THREE.MeshPhysicalMaterial>();
     scene.traverse((o) => {
@@ -69,6 +77,8 @@ function LampModel({ url, colour, finish, recolourMaterials, settings, kind = 'l
           const m = new THREE.MeshPhysicalMaterial({ name: src.name, side: THREE.DoubleSide, map: s.map ?? null, normalMap: s.normalMap ?? null, aoMap: s.aoMap ?? null });
           // Clear parts keep letting you see inside: a tinted, see-through wall (also right in front of the room picture).
           if ((src as THREE.MeshPhysicalMaterial).transmission > 0) { m.transparent = true; m.opacity = 0.6; m.depthWrite = false; }
+          m.userData.origColour = `#${(s.color ?? new THREE.Color('#ffffff')).getHexString()}`;
+          if (accentNames.has(src.name)) accents.add(m);
           cache.set(src, m); materials.push(m);
         }
         return cache.get(src)!;
@@ -78,13 +88,13 @@ function LampModel({ url, colour, finish, recolourMaterials, settings, kind = 'l
     if (rotationKey) scene.rotation.set(...(rotationKey.split(',').map((d) => (Number(d) * Math.PI) / 180) as [number, number, number]));
     if (scaleValue && scaleValue > 0) scene.scale.multiplyScalar(scaleValue);
     const lamp = isRoom(kind) ? placeLamp(scene, kind, realSize) : scene;
-    return { scene: lamp, materials, glow: kind !== 'off' ? buildGlow(lamp, materials, glowKey ? glowKey.split('|') : undefined) : null };
+    return { scene: lamp, materials, accents, glow: kind !== 'off' ? buildGlow(lamp, materials, glowKey ? glowKey.split('|') : undefined) : null };
   }, [gltf, recolourKey, rotationKey, scaleValue, kind, realSize, glowKey]);
 
   useEffect(() => {
     // Three.js materials are mutable GPU objects: updating them in place is the intended API.
-    for (const m of materials) applyFinish(m, colour, finish);
-  }, [materials, colour, finish.roughness, finish.metalness, finish.clearcoat]);
+    for (const m of materials) applyFinish(m, accents.has(m) ? (accentColour || (m.userData.origColour as string)) : colour, finish);
+  }, [materials, accents, colour, accentColour, finish.roughness, finish.metalness, finish.clearcoat]);
 
   useEffect(() => () => materials.forEach((m) => m.dispose()), [materials]);
   return <LampGlow glow={glow} on={lightOn} reduced={reduced}><primitive object={scene} /></LampGlow>;
@@ -138,7 +148,7 @@ function hasWebGL() {
   try { const c = document.createElement('canvas'); return Boolean(c.getContext('webgl2') || c.getContext('webgl')); } catch { return false; }
 }
 
-export default function ProductViewer({ url, colour, finish, recolourMaterials, settings = {}, kind = 'light', realSize, fallbackImage, label, onReady }: Props) {
+export default function ProductViewer({ url, colour, accentColour, finish, recolourMaterials, settings = {}, kind = 'light', realSize, fallbackImage, label, onReady }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const api = useRef<ViewerApi | null>(null);
   // This component only renders in the browser (loaded with ssr: false), so these can be read once.
@@ -185,7 +195,7 @@ export default function ProductViewer({ url, colour, finish, recolourMaterials, 
   };
   const bg = settings.background && /^#[0-9a-f]{6}$/i.test(settings.background) ? settings.background : '#20211F';
 
-  const lamp = <LampModel url={url} colour={colour} finish={finish} recolourMaterials={recolourMaterials} settings={settings} kind={kind} realSize={realSize} lightOn={light} reduced={reduced} />;
+  const lamp = <LampModel url={url} colour={colour} accentColour={accentColour} finish={finish} recolourMaterials={recolourMaterials} settings={settings} kind={kind} realSize={realSize} lightOn={light} reduced={reduced} />;
   const drag = room ? {
     onPointerDown: (e: React.PointerEvent) => { if (!(e.target as HTMLElement).closest('button')) dragX.current = e.clientX; },
     onPointerMove: (e: React.PointerEvent) => { if (dragX.current === null) return; turn.current += (e.clientX - dragX.current) * 0.01; dragX.current = e.clientX; },

@@ -32,6 +32,9 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
   const pickDefault = (list: typeof sizes) => (list.find((v) => v.is_default) || list[0])?.id ?? null;
 
   const [colourId, setColourId] = useState(defaultColour?.id ?? null);
+  // Lamps with a second colourable part (recolourable material listed as `shade:2`) get a second row of swatches.
+  const hasAccent = (product.model?.recolour_materials || []).some((n) => n.endsWith(':2'));
+  const [accentId, setAccentId] = useState<string | null>(null);
   const [finishId, setFinishId] = useState(defaultFinish?.id ?? null);
   const [sizeId, setSizeId] = useState(pickDefault(sizes));
   const [materialId, setMaterialId] = useState(pickDefault(materials));
@@ -45,6 +48,7 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
   useEffect(() => { lists.pushRecent(product.id); }, [product.id]);
 
   const colour = product.colours.find((c) => c.id === colourId) || null;
+  const accent = hasAccent ? product.colours.find((c) => c.id === accentId) || null : null;
   const finish = product.finishes.find((f) => f.id === finishId) || (colour?.finish_id ? product.finishes.find((f) => f.id === colour.finish_id) : null) || null;
   const label = (list: typeof sizes, id: string | null) => list.find((v) => v.id === id)?.label ?? null;
 
@@ -56,7 +60,7 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
   }, [product.images, colourId]);
 
   const message = productEnquiryMessage(brandName, product, productUrl, {
-    colour: colour?.name, finish: finish?.name, size: label(sizes, sizeId), material: label(materials, materialId) || undefined, quantity: qty,
+    colour: colour?.name ? (colour.name + (accent ? `, top colour: ${accent.name}` : '')) : undefined, finish: finish?.name, size: label(sizes, sizeId), material: label(materials, materialId) || undefined, quantity: qty,
   }) + [label(cables, cableId) && `\nCable length: ${label(cables, cableId)}`, label(installs, installId) && `\nInstallation: ${label(installs, installId)}`].filter(Boolean).join('');
   const waHref = whatsapp ? `https://wa.me/${whatsapp.number}?text=${encodeURIComponent(message)}` : null;
 
@@ -103,7 +107,7 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
           {show3d && product.model?.url ? (
             <div>
               <div className={`${STAGE} md:max-lg:aspect-square`}>
-              <ProductViewer url={product.model.url} colour={colour?.hex || '#F4F2EC'}
+              <ProductViewer url={product.model.url} colour={colour?.hex || '#F4F2EC'} accentColour={accent?.hex ?? null}
                 finish={{ roughness: Number(finish?.roughness ?? 0.85), metalness: Number(finish?.metalness ?? 0), clearcoat: Number(finish?.clearcoat ?? 0) }}
                 recolourMaterials={product.model.recolour_materials} settings={product.model_settings} kind={kind} realSize={largestMetres(product)}
                 fallbackImage={images[0]?.url} label={product.name} />
@@ -134,6 +138,20 @@ export function ProductExperience({ product, brandName, productUrl, whatsapp, pr
                   <button key={c.id} type="button" onClick={() => pickColour(c)}
                     aria-pressed={c.id === colourId} aria-label={c.name} title={c.name}
                     className={`grid h-12 w-12 place-items-center rounded-full border transition ${c.id === colourId ? 'border-ink' : 'border-transparent hover:border-stone'}`}>
+                    <span className="h-9 w-9 rounded-full ring-1 ring-black/10" style={{ background: c.hex }} />
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
+          {hasAccent && product.colours.length > 1 && (
+            <fieldset>
+              <legend className="eyebrow mb-3 flex w-full justify-between text-graphite"><span>Top colour</span><span className="normal-case tracking-normal text-ink">{accent?.name ?? 'As shown'}</span></legend>
+              <div className="flex flex-wrap gap-3">
+                {product.colours.map((c) => (
+                  <button key={c.id} type="button" onClick={() => { setAccentId(c.id === accentId ? null : c.id); setMode('3d'); }}
+                    aria-pressed={c.id === accentId} aria-label={`Top colour ${c.name}`} title={c.name}
+                    className={`grid h-12 w-12 place-items-center rounded-full border transition ${c.id === accentId ? 'border-ink' : 'border-transparent hover:border-stone'}`}>
                     <span className="h-9 w-9 rounded-full ring-1 ring-black/10" style={{ background: c.hex }} />
                   </button>
                 ))}
